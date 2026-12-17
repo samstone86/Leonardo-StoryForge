@@ -1,0 +1,5 @@
+# Copy this file to `.cargo/config.toml` for local development against a sibling `../leonardo-core` checkout.
+# `.cargo/config.toml` is gitignored so CI builds resolve the pinned Git tag in `Cargo.toml`.
+
+[patch."https://github.com/samstone86/leonardo-core.git"]
+leonardo-core = { path = "../leonardo-core" }

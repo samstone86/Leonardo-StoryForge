@@ -1,0 +1,241 @@
+@import 'tailwindcss';
+@plugin 'daisyui' {
+  themes: false;
+}
+@plugin 'daisyui/theme' {
+  name: 'leonardo-dark';
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: oklch(17% 0.018 255);
+  --color-base-200: oklch(21% 0.02 255);
+  --color-base-300: oklch(27% 0.022 255);
+  --color-base-content: oklch(96% 0.01 248);
+
+  --color-primary: oklch(72% 0.14 195);
+  --color-primary-content: oklch(16% 0.02 210);
+
+  --color-secondary: oklch(74% 0.14 232);
+  --color-secondary-content: oklch(16% 0.02 230);
+
+  --color-accent: oklch(78% 0.16 78);
+  --color-accent-content: oklch(18% 0.03 70);
+
+  --color-neutral: oklch(28% 0.02 255);
+  --color-neutral-content: oklch(92% 0.01 250);
+
+  --color-info: oklch(72% 0.14 235);
+  --color-info-content: oklch(16% 0.02 235);
+
+  --color-success: oklch(72% 0.16 155);
+  --color-success-content: oklch(16% 0.03 155);
+
+  --color-warning: oklch(80% 0.16 82);
+  --color-warning-content: oklch(18% 0.03 75);
+
+  --color-error: oklch(65% 0.21 25);
+  --color-error-content: oklch(97% 0.01 20);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* Glass & Glow Pro-Studio Surfaces */
+.studio-bg {
+  background-color: var(--color-base-100);
+  background-image:
+    radial-gradient(
+      circle at 12% 8%,
+      color-mix(in oklch, var(--color-primary) 13%, transparent) 0%,
+      transparent 44%
+    ),
+    radial-gradient(
+      circle at 88% 92%,
+      color-mix(in oklch, var(--color-accent) 11%, transparent) 0%,
+      transparent 46%
+    );
+  background-attachment: fixed;
+}
+
+.glass-panel {
+  background: color-mix(in oklch, var(--color-base-200) 74%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in oklch, var(--color-base-content) 10%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--color-base-content) 8%, transparent),
+    0 14px 36px -14px oklch(0% 0 0 / 0.6);
+}
+
+.glass-panel-strong {
+  background: color-mix(in oklch, var(--color-base-200) 88%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid color-mix(in oklch, var(--color-base-content) 12%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--color-base-content) 10%, transparent),
+    0 16px 40px -14px oklch(0% 0 0 / 0.65);
+}
+
+.glow-primary {
+  box-shadow: 0 0 24px -4px color-mix(in oklch, var(--color-primary) 52%, transparent);
+}
+
+.glow-accent {
+  box-shadow: 0 0 24px -4px color-mix(in oklch, var(--color-accent) 48%, transparent);
+}
+
+.btn-studio-primary {
+  background-image: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  color: var(--color-primary-content);
+  border-color: transparent;
+  box-shadow: 0 0 20px -6px color-mix(in oklch, var(--color-primary) 55%, transparent);
+  transition:
+    box-shadow 180ms ease,
+    filter 180ms ease,
+    transform 180ms ease;
+}
+
+.btn-studio-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 0 28px -4px color-mix(in oklch, var(--color-primary) 70%, transparent);
+}
+
+.btn-studio-primary:active:not(:disabled) {
+  filter: brightness(0.98);
+}
+
+/* Standardized Studio Scrollbars (>= 3:1 contrast) */
+.studio-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--color-base-content) 44%, var(--color-base-200))
+    color-mix(in oklch, var(--color-base-100) 70%, transparent);
+}
+
+@supports not (scrollbar-color: auto) {
+  .studio-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .studio-scroll::-webkit-scrollbar-track {
+    background: color-mix(in oklch, var(--color-base-100) 70%, transparent);
+  }
+
+  .studio-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--color-base-content) 44%, var(--color-base-200));
+    border-radius: 9999px;
+  }
+
+  .studio-scroll::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--color-base-content) 60%, var(--color-base-200));
+  }
+}
+
+/* Crisp Subtitle Overlay Outline for Live 16:9 & 9:16 Preview */
+.subtitle-outline {
+  text-shadow:
+    -2px -2px 0 #000,
+    2px -2px 0 #000,
+    -2px 2px 0 #000,
+    2px 2px 0 #000,
+    0 3px 10px oklch(0% 0 0 / 0.85);
+}
+
+/* Top-Layer Dialog Transitions */
+dialog.modal {
+  opacity: 0;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease,
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+  transition-property: opacity, transform, display, overlay;
+  transition-behavior: allow-discrete;
+}
+
+dialog.modal[open] {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.modal[open] {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modal {
+    transform: scale(0.96);
+  }
+
+  dialog.modal[open] {
+    transform: scale(1);
+  }
+
+  @starting-style {
+    dialog.modal[open] {
+      transform: scale(0.96);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal {
+    transition:
+      opacity 80ms ease,
+      display 80ms allow-discrete,
+      overlay 80ms allow-discrete;
+    transition-property: opacity, transform, display, overlay;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.step-accent::after {
+  color: var(--color-accent-content);
+  font-weight: 700;
+}
+
+.step-primary::after {
+  color: var(--color-primary-content);
+  font-weight: 700;
+}
+
+.input:not(:focus):not(:focus-within):not(:disabled),
+.select:not(:focus):not(:focus-within):not(:disabled) {
+  border-color: color-mix(in oklch, var(--color-base-content) 18%, transparent);
+}
+
+/* Ensure native & base-select dropdown popups always have an opaque dark surface */
+select.select::picker(select) {
+  background-color: var(--color-base-200);
+  color: var(--color-base-content);
+  border: 1px solid color-mix(in oklch, var(--color-base-content) 18%, transparent);
+  border-radius: var(--radius-box);
+  box-shadow: 0 16px 36px -8px oklch(0% 0 0 / 0.75);
+  padding: 0.25rem;
+}
+
+select.select option {
+  background-color: var(--color-base-200);
+  color: var(--color-base-content);
+  border-radius: calc(var(--radius-field) - 2px);
+}
+
+select.select option:hover,
+select.select option:focus-visible {
+  background-color: var(--color-base-300);
+}
+
+.lang-select:focus,
+.lang-select:focus-within {
+  outline: none;
+  box-shadow: none;
+}

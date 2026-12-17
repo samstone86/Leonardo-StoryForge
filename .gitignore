@@ -1,0 +1,22 @@
+# Rust & Cargo
+/target/
+Cargo.lock
+.cargo/config.toml
+
+# Node & Frontend
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Tauri generated artifacts & downloaded sidecar binaries
+src-tauri/gen/
+src-tauri/target/
+src-tauri/binaries/*
+!src-tauri/binaries/.gitkeep
+
+# Episode build outputs / scratch
+build/
+output/
+*.log
+.DS_Store
+Thumbs.db

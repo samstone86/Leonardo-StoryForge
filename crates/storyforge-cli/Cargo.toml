@@ -1,0 +1,20 @@
+[package]
+name = "storyforge-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Headless CLI for Leonardo StoryForge AI documentary & shorts production"
+
+[[bin]]
+name = "storyforge"
+path = "src/main.rs"
+
+[dependencies]
+storyforge-core = { path = "../storyforge-core" }
+leonardo-core = { workspace = true }
+clap = { version = "4", features = ["derive"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
