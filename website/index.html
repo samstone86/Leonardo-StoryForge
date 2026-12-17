@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0c121e" />
+    <title>
+      Leonardo StoryForge — KI-Doku-Studio (Desktop &amp; CLI) für 16:9 &amp; 9:16 Shorts
+    </title>
+    <meta
+      name="description"
+      content="Open-Source Desktop-App (Tauri 2 + Vue 3) und Headless-CLI für KI-Geschichts- und Doku-Videos: Voiceover, Google-Flow-Clips, Ken-Burns-Standbilder, Whisper-Karaoke-Untertitel, Auto-Ducking und natives 16:9 + 9:16 Rendering — 100 % lokal und strikt LGPL."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Leonardo StoryForge — Desktop &amp; CLI KI-Video-Studio" />
+    <meta
+      property="og:description"
+      content="Ein storyboard.json für Mensch und KI-Agent: Echtzeit-Live-Vorschau, Segment-Hash-Cache, Whisper-Transkription, Karaoke-Untertitel und gestochen scharfe 9:16 YouTube Shorts."
+    />
+    <link rel="icon" type="image/png" href="./assets/logo.png" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content" data-i18n="skip.main">Zum Hauptinhalt springen</a>
+
+    <div class="ambient-backdrop" aria-hidden="true">
+      <div class="ambient-orb ambient-orb-teal"></div>
+      <div class="ambient-orb ambient-orb-cyan"></div>
+      <div class="ambient-orb ambient-orb-gold"></div>
+      <div class="ambient-grid"></div>
+    </div>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="Leonardo StoryForge">
+          <img
+            class="brand-logo"
+            src="./assets/logo.png"
+            alt="Leonardo StoryForge Logo"
+            width="36"
+            height="36"
+            decoding="async"
+          />
+          <span class="brand-name">Leonardo <span>StoryForge</span></span>
+        </a>
+
+        <nav class="site-nav" aria-label="Hauptnavigation">
+          <a href="#studio-preview" data-i18n="nav.preview">Studio-Vorschau</a>
+          <a href="#cli-workflow" data-i18n="nav.cli">CLI &amp; Agenten</a>
+          <a href="#features" data-i18n="nav.features">Features</a>
+          <a href="#download" data-i18n="nav.download">Download</a>
+        </nav>
+
+        <div class="header-actions">
+          <div class="lang-switch" role="group" aria-label="Sprache wählen">
+            <button
+              id="lang-de"
+              type="button"
+              class="lang-btn is-active"
+              data-lang="de"
+              aria-pressed="true"
+            >
+              DE
+            </button>
+            <button id="lang-en" type="button" class="lang-btn" data-lang="en" aria-pressed="false">
+              EN
+            </button>
+          </div>
+
+          <a
+            class="btn btn-glass btn-sm"
+            href="https://github.com/samstone86/Leonardo-StoryForge"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"
+              />
+            </svg>
+            <span data-i18n="nav.github">GitHub</span>
+          </a>
+
+          <a
+            class="btn btn-primary btn-sm"
+            href="https://github.com/samstone86/Leonardo-StoryForge/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="nav.downloadCta"
+          >
+            Download
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <!-- HERO (Above the fold — never content-visibility: auto) -->
+      <section id="top" class="hero section">
+        <div class="container hero-inner">
+          <div class="hero-mark">
+            <img
+              class="hero-logo"
+              src="./assets/logo.png"
+              alt="Leonardo StoryForge App Icon"
+              width="96"
+              height="96"
+              fetchpriority="high"
+            />
+          </div>
+
+          <p class="eyebrow-badge" data-i18n="hero.eyebrow">
+            Open Source · Desktop &amp; CLI · 100 % Lokal · Strikt LGPL
+          </p>
+
+          <h1 class="hero-title">
+            <span data-i18n="hero.titleLine1">Vom Voiceover zum fertigen</span>
+            <span class="text-gradient" data-i18n="hero.titleAccent">
+              16:9-Doku-Video &amp; 9:16-Shorts.
+            </span>
+          </h1>
+
+          <p class="hero-subtitle" data-i18n="hero.subtitle">
+            Leonardo StoryForge vereint eine native Tauri-2-Desktop-App mit Echtzeit-Vorschau und
+            eine maschinenlesbare Headless-CLI über dieselbe <code>storyboard.json</code> — für
+            Google-Flow-Clips, Ken-Burns-Standbilder, Whisper-Karaoke-Untertitel und Auto-Ducking.
+          </p>
+
+          <div class="hero-actions">
+            <a
+              class="btn btn-primary btn-lg"
+              href="https://github.com/samstone86/Leonardo-StoryForge/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span data-i18n="hero.ctaDownload">Kostenlos herunterladen</span>
+              <span id="hero-version-pill" class="version-pill">v0.1.1</span>
+            </a>
+
+            <a class="btn btn-glass btn-lg" href="#studio-preview" data-i18n="hero.ctaPreview">
+              Live-Vorschau ansehen
+            </a>
+
+            <a
+              class="btn btn-outline btn-lg"
+              href="https://github.com/samstone86/Leonardo-StoryForge"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="hero.ctaGithub"
+            >
+              Auf GitHub ansehen
+            </a>
+          </div>
+
+          <ul class="hero-highlights" aria-label="Kernvorteile">
+            <li data-i18n="hero.pill1">Tauri 2 Studio + <code>storyforge</code> CLI</li>
+            <li data-i18n="hero.pill2">Natives 9:16 (1080×1920) + Karaoke-ASS</li>
+            <li data-i18n="hero.pill3">SHA-256 Segment-Cache + NVENC / LGPL</li>
+            <li data-i18n="hero.pill4">Powered by <code>leonardo-core</code></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE STUDIO REPLICA PREVIEW -->
+      <section id="studio-preview" class="section preview-section">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker" data-i18n="preview.kicker"
+              >Interaktive Studio-Vorschau</span
+            >
+            <h2 class="section-title" data-i18n="preview.title">
+              Echtzeit-Vorschau für 16:9-Episoden und 9:16-Shorts — ohne Vorrendern.
+            </h2>
+            <p class="section-desc" data-i18n="preview.desc">
+              Teste den Ablauf direkt im Nachbau der Leonardo-StoryForge-Oberfläche: Wechsle
+              zwischen 16:9 und 9:16, klicke Segmente in der Timeline an und beobachte Ken-Burns,
+              Karaoke-Untertitel und Live-Audio-Ducking synchron zum Voiceover.
+            </p>
+          </div>
+
+          <div class="studio-window" id="studio-replica">
+            <!-- Top Studio Toolbar -->
+            <div class="studio-toolbar">
+              <div class="toolbar-left">
+                <div class="window-dots" aria-hidden="true">
+                  <span class="dot dot-red"></span>
+                  <span class="dot dot-amber"></span>
+                  <span class="dot dot-green"></span>
+                </div>
+                <img
+                  class="toolbar-logo"
+                  src="./assets/logo.png"
+                  alt=""
+                  width="24"
+                  height="24"
+                  aria-hidden="true"
+                />
+                <span class="toolbar-brand">Leonardo StoryForge</span>
+                <span class="toolbar-sep" aria-hidden="true"></span>
+                <span class="episode-chip">
+                  <span class="status-dot"></span>
+                  <span data-i18n="replica.episodeTitle">Rom 476 n. Chr.</span>
+                </span>
+              </div>
+
+              <div class="toolbar-center">
+                <div
+                  class="aspect-tablist"
+                  role="tablist"
+                  aria-label="Vorschau-Format wählen"
+                  id="preview-aspect-tabs"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-16x9"
+                    class="aspect-tab"
+                    aria-selected="true"
+                    tabindex="0"
+                    data-aspect="16:9"
+                    data-i18n="replica.tab16x9"
+                  >
+                    16:9 Hauptvideo
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-9x16"
+                    class="aspect-tab"
+                    aria-selected="false"
+                    tabindex="-1"
+                    data-aspect="9:16"
+                    data-i18n="replica.tab9x16"
+                  >
+                    9:16 Short (Karaoke)
+                  </button>
+                </div>
+              </div>
+
+              <div class="toolbar-right">
+                <span class="pill-chip pill-teal">Whisper base</span>
+                <span class="pill-chip pill-gold">h264_nvenc · LGPL</span>
+                <button
+                  id="demo-play-toggle"
+                  type="button"
+                  class="btn-demo-toggle"
+                  data-i18n="replica.pause"
+                >
+                  Pause
+                </button>
+              </div>
+            </div>
+
+            <!-- Main Studio Split -->
+            <div class="studio-shell">
+              <!-- Preview Stage -->
+              <div class="stage-column">
+                <div class="stage-canvas-wrap">
+                  <div id="stage-frame" class="stage-frame is-16x9">
+                    <!-- Stylized historical documentary artwork layer -->
+                    <div id="stage-visual" class="stage-visual scene-rome">
+                      <svg
+                        class="scene-art"
+                        viewBox="0 0 960 540"
+                        preserveAspectRatio="xMidYMid slice"
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#0f1b2e" />
+                            <stop offset="55%" stop-color="#1b3a4b" />
+                            <stop offset="100%" stop-color="#c47d2c" />
+                          </linearGradient>
+                          <radialGradient id="sunGlow" cx="68%" cy="52%" r="36%">
+                            <stop offset="0%" stop-color="#facc15" stop-opacity="0.72" />
+                            <stop offset="50%" stop-color="#f59e0b" stop-opacity="0.22" />
+                            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+                          </radialGradient>
+                        </defs>
+                        <rect width="960" height="540" fill="url(#skyGrad)" />
+                        <rect width="960" height="540" fill="url(#sunGlow)" />
+                        <!-- Distant aqueduct / hills silhouette -->
+                        <path
+                          d="M0 395 Q160 355 320 380 T640 365 T960 390 L960 540 L0 540 Z"
+                          fill="#121e2e"
+                          opacity="0.88"
+                        />
+                        <!-- Stylized Roman arches / Colosseum silhouette -->
+                        <g fill="#0c1421" stroke="#38bdf8" stroke-opacity="0.18" stroke-width="1.5">
+                          <rect x="210" y="250" width="540" height="190" rx="10" />
+                          <path
+                            d="M255 440 V340 A26 26 0 0 1 307 340 V440 M345 440 V340 A26 26 0 0 1 397 340 V440 M435 440 V340 A26 26 0 0 1 487 340 V440 M525 440 V340 A26 26 0 0 1 577 340 V440 M615 440 V340 A26 26 0 0 1 667 340 V440"
+                            fill="#1d3549"
+                          />
+                          <path
+                            d="M255 315 V275 A20 20 0 0 1 295 275 V315 M345 315 V275 A20 20 0 0 1 385 275 V315 M435 315 V275 A20 20 0 0 1 475 275 V315 M525 315 V275 A20 20 0 0 1 565 275 V315 M615 315 V275 A20 20 0 0 1 655 275 V315"
+                            fill="#26475e"
+                          />
+                        </g>
+                        <!-- Golden Vitruvian framing rings overlay -->
+                        <circle
+                          cx="480"
+                          cy="270"
+                          r="165"
+                          fill="none"
+                          stroke="#facc15"
+                          stroke-opacity="0.24"
+                          stroke-width="1.5"
+                          stroke-dasharray="6 6"
+                        />
+                      </svg>
+                    </div>
+
+                    <!-- Shorts safe-zone guide (visible in 9:16 mode) -->
+                    <div id="shorts-safe-zone" class="shorts-safe-zone" hidden>
+                      <span class="safe-zone-label">9:16 Safe Zone · 1080×1920</span>
+                    </div>
+
+                    <!-- Top HUD inside frame -->
+                    <div class="stage-hud-top">
+                      <span id="stage-seg-badge" class="stage-badge badge-clip">CLIP · 0.5x</span>
+                      <span id="stage-res-badge" class="stage-badge badge-dim"
+                        >1920×1080 · 30 fps</span
+                      >
+                    </div>
+
+                    <!-- Live Karaoke / Classic Subtitle Overlay -->
+                    <div id="stage-subtitle" class="stage-subtitle" aria-live="off">
+                      <span class="sub-word">Im</span>
+                      <span class="sub-word is-active">Jahr</span>
+                      <span class="sub-word">476</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Transport & Live Audio Ducking Meter -->
+                <div class="transport-bar">
+                  <div class="transport-time">
+                    <span id="demo-timecode" class="mono">00:01.2</span>
+                    <span class="mono dim">/ 00:18.0</span>
+                  </div>
+
+                  <div class="ducking-meters" aria-label="Live Audio-Pegel">
+                    <div class="meter-row">
+                      <span class="meter-label" data-i18n="replica.voiceover">Voiceover</span>
+                      <div class="meter-track">
+                        <div id="meter-voice" class="meter-fill meter-teal"></div>
+                      </div>
+                      <span id="meter-voice-db" class="mono meter-val">0 dB</span>
+                    </div>
+                    <div class="meter-row">
+                      <span class="meter-label" data-i18n="replica.music">Musik (Auto-Duck)</span>
+                      <div class="meter-track">
+                        <div id="meter-music" class="meter-fill meter-gold"></div>
+                      </div>
+                      <span id="meter-music-db" class="mono meter-val">-26 dB</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Inspector Column -->
+              <aside class="inspector-column" aria-label="Segment-Inspector">
+                <div class="inspector-header">
+                  <span class="inspector-title" data-i18n="replica.inspectorTitle"
+                    >Segment-Inspector</span
+                  >
+                  <span class="valid-badge">Δ 0.0 s · Valid</span>
+                </div>
+
+                <dl class="inspector-grid">
+                  <div>
+                    <dt data-i18n="replica.propSegment">Aktives Segment</dt>
+                    <dd id="insp-label">Intro: Rom aus der Luft</dd>
+                  </div>
+                  <div>
+                    <dt data-i18n="replica.propType">Typ &amp; Effekt</dt>
+                    <dd id="insp-effect">Flow-Clip · 0.5x Slow-Mo</dd>
+                  </div>
+                  <div>
+                    <dt data-i18n="replica.propDuration">Dauer</dt>
+                    <dd id="insp-duration" class="mono">5.0 s</dd>
+                  </div>
+                  <div>
+                    <dt data-i18n="replica.propAudio">Clip-Ton</dt>
+                    <dd id="insp-audio">Stumm (Voiceover-Master)</dd>
+                  </div>
+                  <div>
+                    <dt data-i18n="replica.propSubtitles">Untertitel-Stil</dt>
+                    <dd id="insp-subs">Karaoke · 3 Wörter</dd>
+                  </div>
+                  <div>
+                    <dt data-i18n="replica.propCache">build/ Cache</dt>
+                    <dd id="insp-cache" class="mono cache-hit">SHA-256 · Hit</dd>
+                  </div>
+                </dl>
+
+                <div class="inspector-chapter">
+                  <span class="chapter-kicker" data-i18n="replica.pausesTitle"
+                    >Whisper Kapitel-Pausen</span
+                  >
+                  <div class="pause-chips">
+                    <button type="button" class="pause-chip" data-seek="5.0">00:05.0 (1.3s)</button>
+                    <button type="button" class="pause-chip" data-seek="10.0">
+                      00:10.0 (1.1s)
+                    </button>
+                    <button type="button" class="pause-chip" data-seek="14.0">
+                      00:14.0 (1.4s)
+                    </button>
+                  </div>
+                </div>
+              </aside>
+            </div>
+
+            <!-- Bottom Storyboard Timeline Strip -->
+            <div class="studio-timeline">
+              <div class="timeline-short-lane">
+                <button type="button" id="short-bracket-btn" class="short-bracket" data-seek="4.5">
+                  <span>9:16 Short: short-01-senat (00:04.5 – 00:13.5)</span>
+                </button>
+              </div>
+
+              <div class="timeline-track" id="timeline-track">
+                <div id="timeline-playhead" class="timeline-playhead" aria-hidden="true"></div>
+
+                <button
+                  type="button"
+                  class="tl-segment is-clip is-active"
+                  style="flex: 5"
+                  data-seg-index="0"
+                >
+                  <span class="tl-seg-top">
+                    <span class="tl-tag tag-clip">CLIP</span>
+                    <span class="mono">5.0s</span>
+                  </span>
+                  <span class="tl-seg-label">Intro: Rom aus der Luft</span>
+                  <span class="tl-seg-meta">0.5x · Muted</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="tl-segment is-image"
+                  style="flex: 5"
+                  data-seg-index="1"
+                >
+                  <span class="tl-seg-top">
+                    <span class="tl-tag tag-img">IMG</span>
+                    <span class="mono">5.0s</span>
+                  </span>
+                  <span class="tl-seg-label">Der römische Senat</span>
+                  <span class="tl-seg-meta">Ken Burns · Zoom In</span>
+                </button>
+
+                <button type="button" class="tl-segment is-clip" style="flex: 4" data-seg-index="2">
+                  <span class="tl-seg-top">
+                    <span class="tl-tag tag-clip">CLIP</span>
+                    <span class="mono">4.0s</span>
+                  </span>
+                  <span class="tl-seg-label">Fackelzug am Forum</span>
+                  <span class="tl-seg-meta">Loop · 0.75x</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="tl-segment is-image"
+                  style="flex: 4"
+                  data-seg-index="3"
+                >
+                  <span class="tl-seg-top">
+                    <span class="tl-tag tag-img">IMG</span>
+                    <span class="mono">4.0s</span>
+                  </span>
+                  <span class="tl-seg-label">Karte des Westreichs</span>
+                  <span class="tl-seg-meta">Ken Burns · Zoom Out</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HEADLESS CLI & AI AGENT WORKFLOW (Below the fold -> content-visibility: auto) -->
+      <section id="cli-workflow" class="section deferred-section">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker" data-i18n="cli.kicker">Headless CLI &amp; KI-Agenten</span>
+            <h2 class="section-title" data-i18n="cli.title">
+              5 Befehle. Eine <code>storyboard.json</code>. 100 % automatisierbar.
+            </h2>
+            <p class="section-desc" data-i18n="cli.desc">
+              Dieselbe Rust-Engine treibt die Desktop-App und das <code>storyforge</code>-Binary an.
+              KI-Agenten können Episoden vollständig headless anlegen, prüfen und rendern — mit
+              strukturierten JSON-Ausgaben und klaren Exit-Codes (<code>0</code> / <code>2</code>).
+            </p>
+          </div>
+
+          <div class="cli-card">
+            <div class="cli-tablist" role="tablist" aria-label="CLI-Subcommands" id="cli-tabs">
+              <button
+                type="button"
+                role="tab"
+                id="cli-tab-init"
+                class="cli-tab"
+                aria-selected="true"
+                tabindex="0"
+                data-cli="init"
+              >
+                1. init
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="cli-tab-analyze"
+                class="cli-tab"
+                aria-selected="false"
+                tabindex="-1"
+                data-cli="analyze"
+              >
+                2. analyze
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="cli-tab-validate"
+                class="cli-tab"
+                aria-selected="false"
+                tabindex="-1"
+                data-cli="validate"
+              >
+                3. validate
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="cli-tab-render"
+                class="cli-tab"
+                aria-selected="false"
+                tabindex="-1"
+                data-cli="render"
+              >
+                4. render (16:9)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="cli-tab-shorts"
+                class="cli-tab"
+                aria-selected="false"
+                tabindex="-1"
+                data-cli="shorts"
+              >
+                5. shorts (9:16)
+              </button>
+            </div>
+
+            <div class="cli-panels">
+              <div
+                role="tabpanel"
+                id="cli-panel-init"
+                aria-labelledby="cli-tab-init"
+                class="cli-panel"
+              >
+                <div class="cli-panel-inner">
+                  <div class="code-head">
+                    <span class="mono code-caption"
+                      >Episoden-Ordner &amp; Starter-Storyboard anlegen</span
+                    >
+                    <button
+                      type="button"
+                      class="copy-btn"
+                      data-copy='storyforge init ./episodes/rome-476 --title "Rom 476 n. Chr." --json'
+                      data-i18n="cli.copy"
+                    >
+                      Kopieren
+                    </button>
+                  </div>
+                  <pre
+                    class="code-block"
+                  ><code>$ storyforge init ./episodes/rome-476 --title "Rom 476 n. Chr." --json
+{
+  "episode_dir": "./episodes/rome-476",
+  "storyboard_path": "./episodes/rome-476/storyboard.json"
+}</code></pre>
+                </div>
+              </div>
+
+              <div
+                role="tabpanel"
+                id="cli-panel-analyze"
+                aria-labelledby="cli-tab-analyze"
+                class="cli-panel"
+                hidden="until-found"
+              >
+                <div class="cli-panel-inner">
+                  <div class="code-head">
+                    <span class="mono code-caption"
+                      >Whisper-Transkription, Wort-Zeitstempel, Pausen, .srt &amp; .ass</span
+                    >
+                    <button
+                      type="button"
+                      class="copy-btn"
+                      data-copy="storyforge analyze --voiceover ./episodes/rome-476/assets/voiceover.mp3 --out ./episodes/rome-476/transcript.json --model base --language de --json"
+                      data-i18n="cli.copy"
+                    >
+                      Kopieren
+                    </button>
+                  </div>
+                  <pre
+                    class="code-block"
+                  ><code>$ storyforge analyze --voiceover assets/voiceover.mp3 --out transcript.json --model base --language de --json
+{
+  "duration_sec": 184.6,
+  "srt_path": "subtitles.srt",
+  "ass_path": "subtitles.ass",
+  "chapter_pauses": [
+    { "start_sec": 18.2, "end_sec": 19.6, "duration_sec": 1.4, "suggested_anchor_sec": 18.9 }
+  ]
+}</code></pre>
+                </div>
+              </div>
+
+              <div
+                role="tabpanel"
+                id="cli-panel-validate"
+                aria-labelledby="cli-tab-validate"
+                class="cli-panel"
+                hidden="until-found"
+              >
+                <div class="cli-panel-inner">
+                  <div class="code-head">
+                    <span class="mono code-caption"
+                      >Dateien, Schema &amp; Voiceover-Länge (±0.5 s Toleranz, Exit-Code 2 bei
+                      Abweichung)</span
+                    >
+                    <button
+                      type="button"
+                      class="copy-btn"
+                      data-copy="storyforge validate --storyboard ./episodes/rome-476/storyboard.json --json"
+                      data-i18n="cli.copy"
+                    >
+                      Kopieren
+                    </button>
+                  </div>
+                  <pre
+                    class="code-block"
+                  ><code>$ storyforge validate --storyboard ./episodes/rome-476/storyboard.json --json
+{
+  "valid": true,
+  "voiceover_sec": 184.6,
+  "segments_total_sec": 184.5,
+  "delta_sec": -0.1,
+  "issues": []
+}</code></pre>
+                </div>
+              </div>
+
+              <div
+                role="tabpanel"
+                id="cli-panel-render"
+                aria-labelledby="cli-tab-render"
+                class="cli-panel"
+                hidden="until-found"
+              >
+                <div class="cli-panel-inner">
+                  <div class="code-head">
+                    <span class="mono code-caption"
+                      >SHA-256 Segment-Cache → Lossless Concat → Audio-Mux + Sidecar .srt</span
+                    >
+                    <button
+                      type="button"
+                      class="copy-btn"
+                      data-copy="storyforge render --storyboard ./episodes/rome-476/storyboard.json --nvenc --json"
+                      data-i18n="cli.copy"
+                    >
+                      Kopieren
+                    </button>
+                  </div>
+                  <pre
+                    class="code-block"
+                  ><code>$ storyforge render --storyboard ./episodes/rome-476/storyboard.json --nvenc --json
+{
+  "output_path": "output/rom-476-n-chr_16x9.mp4",
+  "srt_path": "output/rom-476-n-chr_16x9.srt",
+  "encoder_used": "h264_nvenc",
+  "segments_rendered": 1,
+  "segments_cached": 23
+}</code></pre>
+                </div>
+              </div>
+
+              <div
+                role="tabpanel"
+                id="cli-panel-shorts"
+                aria-labelledby="cli-tab-shorts"
+                class="cli-panel"
+                hidden="until-found"
+              >
+                <div class="cli-panel-inner">
+                  <div class="code-head">
+                    <span class="mono code-caption"
+                      >Natives 1080×1920 Rendering direkt aus Original-Assets + Karaoke-.ass</span
+                    >
+                    <button
+                      type="button"
+                      class="copy-btn"
+                      data-copy="storyforge shorts --storyboard ./episodes/rome-476/storyboard.json --nvenc --json"
+                      data-i18n="cli.copy"
+                    >
+                      Kopieren
+                    </button>
+                  </div>
+                  <pre
+                    class="code-block"
+                  ><code>$ storyforge shorts --storyboard ./episodes/rome-476/storyboard.json --nvenc --json
+{
+  "outputs": [
+    {
+      "name": "short-01-senat",
+      "output_path": "output/shorts/short-01-senat.mp4",
+      "encoder_used": "h264_nvenc",
+      "duration_secs": 32.0
+    }
+  ]
+}</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEATURES BENTO GRID (Below the fold -> content-visibility: auto) -->
+      <section id="features" class="section deferred-section">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker" data-i18n="features.kicker"
+              >Architektur &amp; Features</span
+            >
+            <h2 class="section-title" data-i18n="features.title">
+              Gebaut für schnelle Iterationen und gestochen scharfe Ergebnisse.
+            </h2>
+          </div>
+
+          <div class="features-grid">
+            <article class="feature-card">
+              <div class="feature-icon icon-teal" aria-hidden="true">01</div>
+              <h3 data-i18n="features.f1Title">Voiceover-Master &amp; Auto-Ducking</h3>
+              <p data-i18n="features.f1Desc">
+                Das Voiceover bestimmt die exakte Länge. Hintergrundmusik wird mit Crossfades
+                automatisch geloopt und während Sprachpassagen weich abgesenkt — identisch in
+                Web-Audio-Vorschau und FFmpeg-Mix.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon icon-gold" aria-hidden="true">02</div>
+              <h3 data-i18n="features.f2Title">Whisper-Analyse &amp; Karaoke-ASS</h3>
+              <p data-i18n="features.f2Desc">
+                Lokale <code>whisper.cpp</code>-Transkription erkennt Wort-Zeitstempel und
+                Kapitel-Pausen. Erzeugt Sidecar-<code>.srt</code> für 16:9 sowie dynamische
+                <code>karaoke</code>- oder <code>classic</code>-Untertitel für Shorts.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon icon-cyan" aria-hidden="true">03</div>
+              <h3 data-i18n="features.f3Title">SHA-256 Segment-Cache &amp; Concat</h3>
+              <p data-i18n="features.f3Desc">
+                Jedes Segment wird einzeln in <code>build/</code> gecacht und verlustfrei per
+                <code>concat</code> zusammengefügt. Änderst du ein Bild oder einen Clip, wird nur
+                dieses eine Segment neu gerendert.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon icon-gold" aria-hidden="true">04</div>
+              <h3 data-i18n="features.f4Title">Natives 9:16 Shorts-Rendering</h3>
+              <p data-i18n="features.f4Desc">
+                Statt das 16:9-Video unscharf hochzuskalieren, rendert StoryForge jeden Short direkt
+                aus den Original-Assets in nativem <code>1080×1920</code> inkl. frischem Ken-Burns
+                und eingebrannten Untertiteln.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon icon-teal" aria-hidden="true">05</div>
+              <h3 data-i18n="features.f5Title">Echtzeit-Vorschau im Studio</h3>
+              <p data-i18n="features.f5Desc">
+                HTML5-<code>&lt;video&gt;</code> mit <code>playbackRate</code> &amp; Loop,
+                deterministischer CSS-Ken-Burns-Zoom, Web Audio API Live-Ducking und
+                Live-Untertitel-Overlay — sofort abspielbar ohne Vorrendern.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon icon-cyan" aria-hidden="true">06</div>
+              <h3 data-i18n="features.f6Title">Strikt LGPL &amp; leonardo-core</h3>
+              <p data-i18n="features.f6Desc">
+                Teilt sich den strikt-LGPL-Medienkern (<code>h264_nvenc</code>,
+                <code>h264_mf</code>, <code>h264_videotoolbox</code>, <code>libopenh264</code>) mit
+                <a
+                  href="https://samstone86.github.io/Leonardo-PreCut/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Leonardo PreCut</a
+                >
+                — 100 % offline, ohne Abo und Open Source.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- DOWNLOAD & OPEN SOURCE SECTION (Below the fold -> content-visibility: auto) -->
+      <section id="download" class="section deferred-section">
+        <div class="container">
+          <div class="download-panel">
+            <div class="download-copy">
+              <span class="section-kicker" data-i18n="download.kicker"
+                >Download &amp; Open Source</span
+              >
+              <h2 class="section-title" data-i18n="download.title">
+                Bereit für deine nächste Episode?
+              </h2>
+              <p class="section-desc" data-i18n="download.desc">
+                Lade die fertigen Desktop-Installer für Windows &amp; macOS oder das eigenständige
+                <code>storyforge</code>-CLI-Binary direkt aus den GitHub Releases herunter.
+              </p>
+              <div class="download-actions">
+                <a
+                  class="btn btn-primary btn-lg"
+                  href="https://github.com/samstone86/Leonardo-StoryForge/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="download.ctaReleases"
+                >
+                  Neuestes Release auf GitHub
+                </a>
+                <a
+                  class="btn btn-glass btn-lg"
+                  href="https://github.com/samstone86/Leonardo-StoryForge"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="download.ctaSource"
+                >
+                  Quellcode &amp; AGENTS.md
+                </a>
+              </div>
+              <p id="release-meta" class="release-meta mono">
+                github.com/samstone86/Leonardo-StoryForge · MIT / LGPL FFmpeg Sidecars
+              </p>
+            </div>
+
+            <div class="download-matrix">
+              <div class="platform-card">
+                <strong>Windows x64</strong>
+                <span
+                  >Desktop Installer (.msi / .exe) + <code>storyforge-windows-x64.exe</code></span
+                >
+              </div>
+              <div class="platform-card">
+                <strong>macOS Apple Silicon &amp; Intel</strong>
+                <span>Universal/ARM64/x64 (.dmg) + <code>storyforge-macos-*</code></span>
+              </div>
+              <div class="platform-card">
+                <strong>Core Ecosystem</strong>
+                <span>
+                  <a
+                    href="https://github.com/samstone86/leonardo-core"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >leonardo-core</a
+                  >
+                  ·
+                  <a
+                    href="https://samstone86.github.io/Leonardo-PreCut/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Leonardo PreCut</a
+                  >
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/logo.png" alt="" width="24" height="24" aria-hidden="true" />
+          <span>Leonardo StoryForge · MIT License · Strictly LGPL FFmpeg</span>
+        </div>
+        <div class="footer-links">
+          <a
+            href="https://github.com/samstone86/Leonardo-StoryForge"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <a
+            href="https://github.com/samstone86/Leonardo-StoryForge/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Releases</a
+          >
+          <a
+            href="https://github.com/samstone86/leonardo-core"
+            target="_blank"
+            rel="noopener noreferrer"
+            >leonardo-core</a
+          >
+          <a
+            href="https://samstone86.github.io/Leonardo-PreCut/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Leonardo PreCut</a
+          >
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

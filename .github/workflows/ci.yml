@@ -7,7 +7,13 @@ on:
       - main
     tags:
       - 'v*'
+    paths-ignore:
+      - 'website/**'
+      - '.github/workflows/pages.yml'
   pull_request:
+    paths-ignore:
+      - 'website/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
     inputs:
       create_release:
