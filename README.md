@@ -1,0 +1,34 @@
+# Leonardo StoryForge
+
+Desktop (**Tauri 2 + Vue 3 + daisyUI v5**) and headless **CLI (`storyforge`)** studio for producing AI history & documentary videos (**16:9** main episodes + **9:16** YouTube Shorts) from a voiceover, Google Flow video clips, AI still images, and background music — driven by a single shared `storyboard.json` and powered by [`leonardo-core`](https://github.com/samstone86/leonardo-core).
+
+## Features
+
+- **Dual-Mode Workflow:** Full visual Tauri 2 Studio UI and headless `storyforge` CLI operate on the exact same `storyboard.json`.
+- **Whisper Voiceover Analysis:** Word-level timestamps, automatic chapter pause detection, `.srt` and styled `.ass` subtitle generation (`karaoke` active-word highlighting or `classic` centered style).
+- **Strict Validation for AI Agents:** `storyforge validate --json` checks file paths, schema invariants, and voiceover duration alignment (`±0.5 s` tolerance with exact `delta_sec`).
+- **Fast 16:9 Segment Pipeline:** Per-segment SHA-256 hash caching in `build/` → lossless FFmpeg `concat` → audio mix with voiceover master + looped, auto-ducked background music + sidecar `.srt`.
+- **Crisp Native 9:16 Shorts:** Renders directly from original source assets at `1080×1920` (`CoverCrop`, fresh Ken Burns zoom, burned-in `.ass` subtitles).
+- **Real-Time Desktop Preview:** Instant 16:9 / 9:16 live playback without pre-rendering (`<video playbackRate loop>`, CSS Ken Burns, Web Audio API live ducking, live subtitle overlay).
+- **Strictly LGPL Encoders:** Uses `h264_nvenc`, `h264_mf`, `h264_videotoolbox`, `libopenh264`, or `mpeg4` via `leonardo-core` — never `libx264` or `libx265`.
+
+## Quick Start
+
+```bash
+# Install frontend dependencies
+npm install
+
+# Fetch strictly-LGPL FFmpeg/FFprobe sidecars (Windows/Linux)
+npm run fetch:sidecars
+
+# Run CLI workflow
+cargo run -p storyforge-cli -- init ./episodes/rome-476 --title "Rom 476 n. Chr."
+cargo run -p storyforge-cli -- validate --storyboard ./episodes/rome-476/storyboard.json --json
+cargo run -p storyforge-cli -- render --storyboard ./episodes/rome-476/storyboard.json --nvenc
+cargo run -p storyforge-cli -- shorts --storyboard ./episodes/rome-476/storyboard.json --nvenc
+
+# Run Desktop App in dev mode
+npx @tauri-apps/cli@2 dev
+```
+
+See [AGENTS.md](./AGENTS.md) for the complete `storyboard.json` schema and headless AI-agent workflow.

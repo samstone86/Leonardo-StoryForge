@@ -1,0 +1,36 @@
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+      - ignore-for-release
+      - dependencies
+    authors:
+      - dependabot
+      - github-actions
+  categories:
+    - title: '🚀 Neue Funktionen'
+      labels:
+        - feature
+        - enhancement
+    - title: '🐛 Fehlerbehebungen'
+      labels:
+        - bug
+        - fix
+    - title: '🎨 UI / UX & Design'
+      labels:
+        - ui
+        - ux
+        - design
+    - title: '📚 Dokumentation'
+      labels:
+        - documentation
+        - docs
+    - title: '🔧 Wartung & CI'
+      labels:
+        - chore
+        - ci
+        - build
+        - refactor
+    - title: '📦 Sonstige Änderungen'
+      labels:
+        - '*'
