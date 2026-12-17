@@ -3,13 +3,13 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import {
   AlertCircle,
   CheckCircle2,
-  Clapperboard,
   FolderOpen,
   FolderPlus,
   Info,
   Terminal,
   X,
 } from 'lucide-vue-next';
+import logoUrl from '@/assets/logo.png';
 import { useI18n } from '@/i18n';
 import { isTauriRuntime, pickDirectory } from '@/services/api';
 import { useStoryforgeStore } from '@/stores/storyforgeStore';
@@ -160,11 +160,11 @@ onUnmounted(() => {
       <div
         class="glass-panel-strong flex w-full max-w-xl flex-col items-center rounded-2xl border border-base-content/15 p-8 text-center"
       >
-        <span
-          class="glow-primary mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-secondary text-primary-content"
-        >
-          <Clapperboard class="h-8 w-8" :stroke-width="1.75" />
-        </span>
+        <img
+          :src="logoUrl"
+          :alt="t('app.name')"
+          class="glow-primary mb-5 h-20 w-20 rounded-2xl object-cover shadow-lg shadow-black/50"
+        />
 
         <span class="badge badge-soft badge-primary badge-sm mb-2 font-medium">
           {{ t('app.tagline') }}

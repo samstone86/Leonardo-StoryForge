@@ -2,6 +2,12 @@
 
 All notable changes to **Leonardo StoryForge** are documented in this file.
 
+## [0.1.1] - 2026-12-17
+
+### Added
+- Custom **Leonardo StoryForge** brand logo matching the Leonardo design family (16:9 teal frame + 9:16 silver-white frame fused with a warm-gold forge spark inside the Vitruvian ring).
+- Full desktop Tauri icon bundle (`icon.ico`, `icon.icns`, `icon.png`, `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`) and UI integration in the studio toolbar, welcome screen, and favicon.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

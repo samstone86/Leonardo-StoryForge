@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue';
 import {
   Check,
-  Clapperboard,
   Cpu,
   Film,
   FolderOpen,
@@ -15,6 +14,7 @@ import {
   Square,
   ExternalLink,
 } from 'lucide-vue-next';
+import logoUrl from '@/assets/logo.png';
 import { useI18n } from '@/i18n';
 import { useStoryforgeStore } from '@/stores/storyforgeStore';
 import type { WhisperModelSize } from '@/types/storyboard';
@@ -82,11 +82,11 @@ function handleSelectLocale(code: string): void {
       <!-- Left: Brand + Active Episode + Open/New -->
       <div class="flex min-w-0 items-center gap-2">
         <div class="flex items-center gap-2">
-          <span
-            class="glow-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-secondary text-primary-content"
-          >
-            <Clapperboard class="h-4.5 w-4.5" :stroke-width="2" />
-          </span>
+          <img
+            :src="logoUrl"
+            :alt="t('app.name')"
+            class="h-8 w-8 shrink-0 rounded-lg object-cover shadow-md shadow-black/40"
+          />
           <span class="hidden text-sm font-bold tracking-tight text-base-content sm:inline">
             {{ t('app.name') }}
           </span>
