@@ -12,9 +12,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use std::time::UNIX_EPOCH;
+
 use leonardo_core::encoder::{probe_available_encoders, LgplVideoEncoder};
-use leonardo_core::models::WhisperModelSize;
+use leonardo_core::models::{AnalysisCacheKey, WhisperModelSize};
+use leonardo_core::peaks::{get_or_compute_audio_peaks_with_tools, AudioPeaks};
 use leonardo_core::probe::{probe_audio_duration_with_tools, probe_media_with_tools};
+use leonardo_core::thumbnails::{find_existing_thumbnails, generate_thumbnails_with_tools};
 use leonardo_core::whisper_setup::download_whisper_model_with_progress;
 use leonardo_core::MediaError;
 use serde::{Deserialize, Serialize};
@@ -1180,6 +1184,173 @@ async fn open_path_in_explorer(app: AppHandle, path: String) -> Result<(), Strin
     Ok(())
 }
 
+/// Builds an [`AnalysisCacheKey`] from filesystem metadata for cache invalidation.
+fn build_analysis_cache_key(path: &Path) -> Result<AnalysisCacheKey, String> {
+    let meta = fs::metadata(path)
+        .map_err(|err| format!("Failed to read metadata for '{}': {err}", path.display()))?;
+    let modified_unix_secs = meta
+        .modified()
+        .ok()
+        .and_then(|ts| ts.duration_since(UNIX_EPOCH).ok())
+        .map(|dur| dur.as_secs().min(i64::MAX as u64) as i64)
+        .unwrap_or(0);
+
+    Ok(AnalysisCacheKey {
+        source_path: path.to_path_buf(),
+        file_size: meta.len(),
+        modified_unix_secs,
+    })
+}
+
+/// Sanitizes a relative asset path into a filesystem-safe cache identifier tied to file metadata.
+fn sanitize_asset_cache_id(relative_path: &str, key: &AnalysisCacheKey) -> String {
+    let safe_base: String = relative_path
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = safe_base.trim_matches('_');
+    let prefix = if trimmed.is_empty() { "asset" } else { trimmed };
+    format!(
+        "{prefix}_{}_{}",
+        key.file_size,
+        key.modified_unix_secs.max(0)
+    )
+}
+
+/// Returns cached or freshly computed waveform peaks for an episode audio/video asset.
+#[tauri::command]
+async fn get_audio_peaks(
+    app: AppHandle,
+    episode_dir: String,
+    relative_path: String,
+) -> Result<AudioPeaks, String> {
+    let (base_dir, _) = resolve_episode_and_storyboard_paths(&episode_dir)?;
+    let trimmed_rel = relative_path.trim().to_string();
+    if trimmed_rel.is_empty() {
+        return Err("Relative asset path must not be empty.".to_string());
+    }
+
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let media_path = resolve_storyboard_path(&base_dir, &trimmed_rel);
+        if !media_path.is_file() {
+            return Err(format!("Media file not found: '{}'.", media_path.display()));
+        }
+
+        let cache_key = build_analysis_cache_key(&media_path)?;
+        let target_id = sanitize_asset_cache_id(&trimmed_rel, &cache_key);
+        let cache_dir = base_dir.join("build").join("cache").join("peaks");
+        let tools = sidecar::resolve_tool_paths(&app_handle);
+        let cancel = AtomicBool::new(false);
+
+        get_or_compute_audio_peaks_with_tools(
+            Some(&cache_dir),
+            &target_id,
+            &media_path,
+            &cache_key,
+            &tools,
+            &cancel,
+        )
+        .map_err(|err| {
+            warn!(
+                path = %media_path.display(),
+                error = %err,
+                "Failed to compute audio peaks"
+            );
+            format!("Failed to compute audio peaks for '{trimmed_rel}': {err}")
+        })
+    })
+    .await
+    .map_err(|err| format!("Failed to run audio peaks task: {err}"))?
+}
+
+/// Returns a cached JPEG thumbnail path for a video clip, or the direct path for still images.
+#[tauri::command]
+async fn get_asset_thumbnail(
+    app: AppHandle,
+    episode_dir: String,
+    relative_path: String,
+) -> Result<String, String> {
+    let (base_dir, _) = resolve_episode_and_storyboard_paths(&episode_dir)?;
+    let trimmed_rel = relative_path.trim().to_string();
+    if trimmed_rel.is_empty() {
+        return Err("Relative asset path must not be empty.".to_string());
+    }
+
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let media_path = resolve_storyboard_path(&base_dir, &trimmed_rel);
+        if !media_path.is_file() {
+            return Err(format!("Media file not found: '{}'.", media_path.display()));
+        }
+
+        if classify_asset_kind(&media_path) == Some(ImportedAssetKind::Image) {
+            return Ok(media_path.to_string_lossy().into_owned());
+        }
+
+        let cache_key = build_analysis_cache_key(&media_path)?;
+        let cache_id = sanitize_asset_cache_id(&trimmed_rel, &cache_key);
+        let thumb_dir = base_dir
+            .join("build")
+            .join("cache")
+            .join("thumbs")
+            .join(&cache_id);
+
+        if let Some(existing) = find_existing_thumbnails(&thumb_dir, 1) {
+            if let Some(first) = existing.first() {
+                return Ok(first.to_string_lossy().into_owned());
+            }
+        }
+
+        let tools = sidecar::resolve_tool_paths(&app_handle);
+        let duration_secs = match probe_media_with_tools(&tools, &media_path) {
+            Ok(meta) if meta.duration_secs.is_finite() && meta.duration_secs > 0.0 => {
+                meta.duration_secs
+            }
+            Ok(_) => 2.0,
+            Err(err) => {
+                warn!(
+                    path = %media_path.display(),
+                    error = %err,
+                    "Failed to probe media duration for thumbnail; falling back to 2.0s"
+                );
+                2.0
+            }
+        };
+
+        let cancel = AtomicBool::new(false);
+        let generated = generate_thumbnails_with_tools(
+            &tools,
+            &media_path,
+            duration_secs,
+            &thumb_dir,
+            1,
+            &cancel,
+        )
+        .map_err(|err| {
+            warn!(
+                path = %media_path.display(),
+                error = %err,
+                "Failed to generate thumbnail"
+            );
+            format!("Failed to generate thumbnail for '{trimmed_rel}': {err}")
+        })?;
+
+        generated
+            .first()
+            .map(|p| p.to_string_lossy().into_owned())
+            .ok_or_else(|| format!("No thumbnail produced for '{trimmed_rel}'."))
+    })
+    .await
+    .map_err(|err| format!("Failed to run thumbnail task: {err}"))?
+}
+
 /// Configures and runs the Leonardo StoryForge Tauri 2 desktop application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -1206,6 +1377,8 @@ pub fn run() {
             load_episode,
             save_storyboard,
             import_media_assets,
+            get_audio_peaks,
+            get_asset_thumbnail,
             analyze_voiceover,
             validate_storyboard,
             render_main_video,
@@ -1297,6 +1470,27 @@ mod tests {
 
         let rel = normalize_relative_asset_path(&dir, &file);
         assert_eq!(rel, "assets/scene.png");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn builds_cache_key_and_sanitizes_asset_cache_id() {
+        let dir = temp_test_dir("cache_key");
+        let file = dir.join("intro clip.mp4");
+        fs::write(&file, b"0123456789").expect("write sample");
+
+        let key = build_analysis_cache_key(&file).expect("cache key");
+        assert_eq!(key.source_path, file);
+        assert_eq!(key.file_size, 10);
+
+        let cache_id = sanitize_asset_cache_id("assets/intro clip.mp4", &key);
+        assert!(cache_id.starts_with("assets_intro_clip_mp4_10_"));
+        assert!(!cache_id.contains('/'));
+        assert!(!cache_id.contains(' '));
+
+        let empty_id = sanitize_asset_cache_id("///", &key);
+        assert!(empty_id.starts_with("asset_10_"));
 
         let _ = fs::remove_dir_all(&dir);
     }

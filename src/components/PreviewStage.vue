@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
+  AlertTriangle,
+  AudioLines,
   FileText,
   Film,
   Image as ImageIcon,
@@ -9,19 +11,21 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  SkipBack,
+  SkipForward,
   Smartphone,
   Volume2,
   VolumeX,
-  AudioLines,
+  X,
 } from 'lucide-vue-next';
 import { useI18n } from '@/i18n';
 import { toAssetUrl } from '@/services/api';
 import {
   PreviewAudioEngine,
-  dbToLinear,
   evaluateDuckingGainLinear,
   type SpeechInterval,
 } from '@/services/previewAudio';
+import { StoryforgePlaybackEngine, type VideoSlotViewState } from '@/services/storyforgePlayback';
 import { useStoryforgeStore } from '@/stores/storyforgeStore';
 import {
   formatTimecode,
@@ -33,14 +37,32 @@ import {
 const { t } = useI18n();
 const store = useStoryforgeStore();
 
-const videoRef = ref<HTMLVideoElement | null>(null);
+const videoARef = ref<HTMLVideoElement | null>(null);
+const videoBRef = ref<HTMLVideoElement | null>(null);
 const audioMuted = ref<boolean>(false);
+const slotViewState = ref<VideoSlotViewState>({
+  activeSlot: 0,
+  showVideo: false,
+  errorMessage: null,
+});
+const videoErrorDismissed = ref<boolean>(false);
 
 const audioEngine = new PreviewAudioEngine();
+const playbackEngine = new StoryforgePlaybackEngine({
+  onSlotChange: (state) => {
+    slotViewState.value = state;
+  },
+  onError: (message) => {
+    if (message !== null) {
+      videoErrorDismissed.value = false;
+    }
+  },
+});
 
 let rafId: number | null = null;
 let fallbackStartPerfMs = 0;
 let fallbackStartOffsetSec = 0;
+let lastShuttleTickMs = 0;
 let isInternalClockTick = false;
 
 const activeSpan = computed(() => store.activeSegmentSpan);
@@ -155,77 +177,41 @@ const highlightColor = computed<string>(
 
 const scrubberMax = computed<number>(() => Math.max(store.totalDurationSec, 0.1));
 
-function computeTargetVideoTime(video: HTMLVideoElement, clip: ClipSegment): number {
-  const span = activeSpan.value;
-  if (!span) {
-    return Math.max(0, clip.in_sec);
-  }
-  const speed = Number.isFinite(clip.speed) && clip.speed > 0 ? clip.speed : 1;
-  const inSec = Number.isFinite(clip.in_sec) && clip.in_sec >= 0 ? clip.in_sec : 0;
-  const elapsed = Math.max(0, store.currentTimeSec - span.startSec);
+const videoErrorMessage = computed<string | null>(() =>
+  videoErrorDismissed.value ? null : slotViewState.value.errorMessage,
+);
 
-  let clipSpan = 0;
-  if (clip.out_sec !== null && Number.isFinite(clip.out_sec) && clip.out_sec > inSec) {
-    clipSpan = clip.out_sec - inSec;
-  } else if (Number.isFinite(video.duration) && video.duration > inSec) {
-    clipSpan = video.duration - inSec;
-  } else if (span.durationSec > 0) {
-    clipSpan = span.durationSec * speed;
-  }
+const showFallbackFrame = computed<boolean>(
+  () =>
+    !(activeClipSegment.value && activeAssetUrl.value) &&
+    !(activeImageSegment.value && activeAssetUrl.value),
+);
 
-  const rawOffset = elapsed * speed;
-  if (clip.loop && clipSpan > 0.01) {
-    return inSec + (rawOffset % clipSpan);
+const shuttleBadgeLabel = computed<string | null>(() => {
+  if (store.shuttleRate === 1) {
+    return null;
   }
-  if (clipSpan > 0.01) {
-    return inSec + Math.min(rawOffset, clipSpan);
+  return `${store.shuttleRate}x`;
+});
+
+function resolveSegmentAssetUrl(relativePath: string): string {
+  if (!store.episodeDir) {
+    return '';
   }
-  return inSec + rawOffset;
+  return toAssetUrl(store.episodeDir, relativePath);
 }
 
-function syncVideoElement(forceSeek: boolean): void {
-  const video = videoRef.value;
-  const clip = activeClipSegment.value;
-  if (!video || !clip) {
-    return;
-  }
-
-  const speed = Number.isFinite(clip.speed) && clip.speed > 0 ? clip.speed : 1;
-  if (Math.abs(video.playbackRate - speed) > 0.005) {
-    video.playbackRate = speed;
-  }
-
-  const shouldMute = clip.mute || audioMuted.value;
-  if (video.muted !== shouldMute) {
-    video.muted = shouldMute;
-  }
-
-  const targetVol = Math.min(1, Math.max(0, dbToLinear(clip.audio_gain_db)));
-  if (Math.abs(video.volume - targetVol) > 0.01) {
-    video.volume = targetVol;
-  }
-
-  const targetTime = computeTargetVideoTime(video, clip);
-  if (video.readyState >= 1) {
-    const drift = Math.abs(video.currentTime - targetTime);
-    if (forceSeek || drift > 0.25) {
-      try {
-        video.currentTime = targetTime;
-      } catch {
-        // Ignore transient MediaElement seek errors during initial buffering.
-      }
-    }
-  }
-
-  if (store.isPlaying) {
-    if (video.paused && video.readyState >= 2) {
-      void video.play().catch(() => {
-        // Autoplay may be blocked before user gesture; audio clock still advances preview.
-      });
-    }
-  } else if (!video.paused) {
-    video.pause();
-  }
+function syncVideos(forceSeek: boolean): void {
+  playbackEngine.sync({
+    timelineSec: store.currentTimeSec,
+    spans: store.segmentSpans,
+    activeSpan: activeSpan.value,
+    resolveAssetUrl: resolveSegmentAssetUrl,
+    isPlaying: store.isPlaying,
+    shuttleRate: store.shuttleRate,
+    audioMuted: audioMuted.value,
+    forceSeek,
+  });
 }
 
 function stopClockLoop(): void {
@@ -241,22 +227,38 @@ function tickClock(): void {
     return;
   }
 
+  const nowMs = performance.now();
   const totalDur = store.totalDurationSec;
   let nextSec: number;
-  if (audioEngine.isPlaying()) {
+
+  if (store.shuttleRate !== 1) {
+    const deltaSec = Math.min(0.1, Math.max(0, (nowMs - lastShuttleTickMs) / 1000));
+    lastShuttleTickMs = nowMs;
+    nextSec = store.currentTimeSec + deltaSec * store.shuttleRate;
+
+    if (nextSec <= 0 && store.shuttleRate < 0) {
+      isInternalClockTick = true;
+      store.seekTo(0);
+      isInternalClockTick = false;
+      store.setPlaying(false);
+      syncVideos(true);
+      stopClockLoop();
+      return;
+    }
+  } else if (audioEngine.isPlaying()) {
     nextSec = audioEngine.getCurrentTimeSec();
   } else {
-    const elapsedSec = Math.max(0, (performance.now() - fallbackStartPerfMs) / 1000);
+    const elapsedSec = Math.max(0, (nowMs - fallbackStartPerfMs) / 1000);
     nextSec = fallbackStartOffsetSec + elapsedSec;
   }
 
-  if (totalDur > 0 && nextSec >= totalDur) {
+  if (totalDur > 0 && nextSec >= totalDur && store.shuttleRate > 0) {
     isInternalClockTick = true;
     store.seekTo(totalDur);
     isInternalClockTick = false;
     store.setPlaying(false);
     audioEngine.pause();
-    syncVideoElement(true);
+    syncVideos(true);
     stopClockLoop();
     return;
   }
@@ -265,13 +267,14 @@ function tickClock(): void {
   store.seekTo(nextSec);
   isInternalClockTick = false;
 
-  syncVideoElement(false);
+  syncVideos(false);
   rafId = requestAnimationFrame(tickClock);
 }
 
 async function startPlaybackFrom(fromSec: number): Promise<void> {
   const totalDur = store.totalDurationSec;
-  const startAt = totalDur > 0 && fromSec >= totalDur - 0.05 ? 0 : Math.max(0, fromSec);
+  const startAt =
+    store.shuttleRate > 0 && totalDur > 0 && fromSec >= totalDur - 0.05 ? 0 : Math.max(0, fromSec);
 
   if (startAt !== store.currentTimeSec) {
     isInternalClockTick = true;
@@ -279,11 +282,18 @@ async function startPlaybackFrom(fromSec: number): Promise<void> {
     isInternalClockTick = false;
   }
 
+  const nowMs = performance.now();
   fallbackStartOffsetSec = startAt;
-  fallbackStartPerfMs = performance.now();
+  fallbackStartPerfMs = nowMs;
+  lastShuttleTickMs = nowMs;
 
-  await audioEngine.play(startAt);
-  syncVideoElement(true);
+  if (store.shuttleRate === 1) {
+    await audioEngine.play(startAt);
+  } else {
+    audioEngine.pause();
+  }
+
+  syncVideos(true);
 
   stopClockLoop();
   if (store.isPlaying) {
@@ -329,7 +339,11 @@ function syncAudioMixOnly(): void {
 }
 
 function togglePlay(): void {
-  store.setPlaying(!store.isPlaying);
+  const willPlay = !store.isPlaying;
+  if (willPlay) {
+    playbackEngine.unlockFromUserGesture();
+  }
+  store.setPlaying(willPlay);
 }
 
 function jumpBy(deltaSec: number): void {
@@ -343,7 +357,12 @@ function setAspect(aspect: PreviewAspect): void {
 function toggleMute(): void {
   audioMuted.value = !audioMuted.value;
   audioEngine.setMuted(audioMuted.value);
-  syncVideoElement(false);
+  syncVideos(false);
+}
+
+function dismissVideoError(): void {
+  videoErrorDismissed.value = true;
+  playbackEngine.clearError();
 }
 
 function handleScrubInput(event: Event): void {
@@ -393,11 +412,24 @@ watch(
   () => store.isPlaying,
   (playing) => {
     if (playing) {
+      playbackEngine.unlockFromUserGesture();
       void startPlaybackFrom(store.currentTimeSec);
     } else {
       stopClockLoop();
       audioEngine.pause();
-      syncVideoElement(false);
+      syncVideos(false);
+    }
+  },
+);
+
+// Handle J/K/L shuttle rate changes while playing
+watch(
+  () => store.shuttleRate,
+  () => {
+    if (store.isPlaying) {
+      void startPlaybackFrom(store.currentTimeSec);
+    } else {
+      syncVideos(false);
     }
   },
 );
@@ -412,7 +444,7 @@ watch(
     if (store.isPlaying) {
       void startPlaybackFrom(newSec);
     } else {
-      syncVideoElement(true);
+      syncVideos(true);
     }
   },
 );
@@ -431,17 +463,22 @@ watch(
   ],
   () => {
     void nextTick(() => {
-      syncVideoElement(true);
+      syncVideos(true);
     });
   },
 );
 
 onMounted(() => {
+  if (videoARef.value && videoBRef.value) {
+    playbackEngine.attachVideos(videoARef.value, videoBRef.value);
+    syncVideos(true);
+  }
   void syncAudioTracks();
 });
 
 onUnmounted(() => {
   stopClockLoop();
+  playbackEngine.dispose();
   audioEngine.dispose();
 });
 </script>
@@ -546,34 +583,53 @@ onUnmounted(() => {
           class="relative overflow-hidden rounded-xl border border-base-content/15 bg-black shadow-2xl transition-[width,height] duration-200"
           :style="canvasFrameStyle"
         >
-          <!-- Active Clip Video -->
+          <!-- Persistent Dual-Video Ping-Pong Slots (never destroyed per cut) -->
           <video
-            v-if="activeClipSegment && activeAssetUrl"
-            ref="videoRef"
-            :key="activeClipSegment.id + ':' + activeAssetUrl"
-            :src="activeAssetUrl"
-            class="h-full w-full object-cover"
-            :loop="activeClipSegment.loop"
-            :muted="activeClipSegment.mute || audioMuted"
+            ref="videoARef"
+            class="absolute inset-0 h-full w-full object-cover transition-opacity duration-75"
+            :class="
+              slotViewState.showVideo && slotViewState.activeSlot === 0
+                ? 'z-[2] opacity-100'
+                : 'pointer-events-none z-[1] opacity-0'
+            "
             playsinline
             preload="auto"
-            @loadedmetadata="syncVideoElement(true)"
-            @canplay="syncVideoElement(false)"
+            @loadedmetadata="playbackEngine.handleMediaReady(0)"
+            @loadeddata="playbackEngine.handleMediaReady(0)"
+            @canplay="playbackEngine.handleMediaReady(0)"
+            @seeked="playbackEngine.handleMediaSeeked(0)"
+            @error="playbackEngine.handleMediaError(0)"
+          />
+          <video
+            ref="videoBRef"
+            class="absolute inset-0 h-full w-full object-cover transition-opacity duration-75"
+            :class="
+              slotViewState.showVideo && slotViewState.activeSlot === 1
+                ? 'z-[2] opacity-100'
+                : 'pointer-events-none z-[1] opacity-0'
+            "
+            playsinline
+            preload="auto"
+            @loadedmetadata="playbackEngine.handleMediaReady(1)"
+            @loadeddata="playbackEngine.handleMediaReady(1)"
+            @canplay="playbackEngine.handleMediaReady(1)"
+            @seeked="playbackEngine.handleMediaSeeked(1)"
+            @error="playbackEngine.handleMediaError(1)"
           />
 
           <!-- Active Still Image with Real-Time Ken Burns Transform -->
           <img
-            v-else-if="activeImageSegment && activeAssetUrl"
+            v-if="activeImageSegment && activeAssetUrl"
             :src="activeAssetUrl"
             :alt="activeImageSegment.label || activeImageSegment.id"
-            class="h-full w-full object-cover will-change-transform"
+            class="absolute inset-0 z-[3] h-full w-full object-cover will-change-transform"
             :style="{ transform: imageTransform }"
           />
 
           <!-- Empty / Fallback Visual Frame -->
           <div
-            v-else
-            class="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-base-200/80 via-base-100/90 to-base-300/70 p-6 text-center"
+            v-else-if="showFallbackFrame"
+            class="absolute inset-0 z-[3] flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-base-200/80 via-base-100/90 to-base-300/70 p-6 text-center"
           >
             <Film class="h-9 w-9 text-base-content/30" :stroke-width="1.5" />
             <p class="text-sm font-medium text-base-content/75">
@@ -586,6 +642,26 @@ onUnmounted(() => {
             <p class="max-w-xs text-xs text-base-content/50">
               {{ t('preview.noVisualAsset') }}
             </p>
+          </div>
+
+          <!-- Video / Codec Error Banner -->
+          <div
+            v-if="videoErrorMessage"
+            role="alert"
+            class="alert alert-error alert-soft absolute inset-x-3 top-3 z-30 flex items-center gap-2 px-3 py-2 text-xs shadow-lg"
+          >
+            <AlertTriangle class="h-4 w-4 shrink-0" :stroke-width="2" />
+            <span class="min-w-0 flex-1 truncate">
+              {{ t('preview.videoError', { detail: videoErrorMessage }) }}
+            </span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs btn-square h-5 min-h-0 w-5 shrink-0"
+              :aria-label="t('app.dismiss')"
+              @click="dismissVideoError"
+            >
+              <X class="h-3.5 w-3.5" :stroke-width="2" />
+            </button>
           </div>
 
           <!-- 9:16 YouTube Shorts Safe-Zone Guide -->
@@ -656,6 +732,16 @@ onUnmounted(() => {
         <button
           type="button"
           class="btn btn-ghost btn-xs btn-square"
+          :title="t('preview.prevCut')"
+          :aria-label="t('preview.prevCut')"
+          @click="store.stepToAdjacentCut(-1)"
+        >
+          <SkipBack class="h-3.5 w-3.5" :stroke-width="1.75" />
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs btn-square"
           :title="t('preview.jumpBack')"
           :aria-label="t('preview.jumpBack')"
           @click="jumpBy(-5)"
@@ -683,13 +769,28 @@ onUnmounted(() => {
         >
           <RotateCw class="h-3.5 w-3.5" :stroke-width="1.75" />
         </button>
+
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs btn-square"
+          :title="t('preview.nextCut')"
+          :aria-label="t('preview.nextCut')"
+          @click="store.stepToAdjacentCut(1)"
+        >
+          <SkipForward class="h-3.5 w-3.5" :stroke-width="1.75" />
+        </button>
       </div>
 
-      <span class="shrink-0 font-mono text-xs text-base-content/85">
-        {{ formatTimecode(store.currentTimeSec) }}
-        <span class="text-base-content/45">/</span>
-        {{ formatTimecode(store.totalDurationSec) }}
-      </span>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <span class="font-mono text-xs text-base-content/85">
+          {{ formatTimecode(store.currentTimeSec) }}
+          <span class="text-base-content/45">/</span>
+          {{ formatTimecode(store.totalDurationSec) }}
+        </span>
+        <span v-if="shuttleBadgeLabel" class="badge badge-xs badge-soft badge-accent font-mono">
+          {{ shuttleBadgeLabel }}
+        </span>
+      </div>
 
       <input
         type="range"

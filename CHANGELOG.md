@@ -2,6 +2,18 @@
 
 All notable changes to **Leonardo StoryForge** are documented in this file.
 
+## [0.1.4] - 2026-12-18
+
+### Added
+- **Dual-`<video>` playback engine (`StoryforgePlaybackEngine`):** Keeps two persistent `<video>` slots mounted across cuts (no DOM teardown / autoplay loss), preloads the next clip `1.5 s` ahead of transitions, adds `J`/`K`/`L` shuttle (`-2x`, `-1x`, `1x`, `2x`) + prev/next cut stepping (`←`/`→`), and surfaces codec/load errors with an in-preview alert banner.
+- **PreCut-style 4-track `<canvas>` timeline (`StoryforgeTimelineCanvas.vue`):** High-DPI canvas timeline with centered playhead needle and top triangle marker, `Ctrl/Cmd + Wheel` cursor-anchored zoom (`-`, `+`, `Fit`), thin synced horizontal scrollbar, draggable 9:16 Shorts brackets, segment edge-trimming and drag-reorder with magnetic snapping (cuts, playhead, Whisper chapter pauses, Shorts edges; `Alt` bypasses snap).
+- **Waveforms, ducking curve & clip thumbnails:** Enabled `leonardo-core` `peaks` and `thumbnails` features in `Cargo.toml` and added cached `get_audio_peaks` and `get_asset_thumbnail` Tauri commands to draw Voiceover waveforms, looped Music waveforms with live auto-ducking curve overlay, and segment thumbnail strips.
+- Unit tests for `StoryforgePlaybackEngine` (seek-storm regression, 400 ms drift cooldown, speed/loop/clamping, preload slot swap, error reporting) and `snapping`.
+
+### Fixed
+- Eliminated the 60 Hz seek-storm in `PreviewStage.vue` that froze `<video>` frames while audio, subtitles, and playhead continued advancing.
+- Fixed the off-center playhead marker triangle in the timeline ruler by drawing both needle and apex symmetrically at the exact sub-pixel center `cx`.
+
 ## [0.1.3] - 2026-12-18
 
 ### Changed

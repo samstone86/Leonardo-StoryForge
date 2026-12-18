@@ -8,6 +8,8 @@ import {
   downloadWhisperModel,
   formatIpcError,
   getAppInfo,
+  getAssetThumbnail,
+  getAudioPeaks,
   getWhisperStatus,
   importMediaAssets,
   initEpisode,
@@ -21,6 +23,7 @@ import {
   renderMainVideo,
   renderShorts,
   saveStoryboard,
+  toAssetUrl,
   validateStoryboard,
 } from '@/services/api';
 import {
@@ -28,6 +31,7 @@ import {
   type ActiveSubtitleChunk,
   type ActiveSubtitleWord,
   type AppInfo,
+  type AudioPeaks,
   type ClipSegment,
   type EpisodePayload,
   type ImageSegment,
@@ -265,7 +269,15 @@ export const useStoryforgeStore = defineStore('storyforge', () => {
   const selectedShortName = ref<string | null>(null);
   const currentTimeSec = ref<number>(0);
   const isPlaying = ref<boolean>(false);
+  const shuttleRate = ref<number>(1);
   const previewAspect = ref<PreviewAspect>('16:9');
+
+  // Cached waveforms and segment thumbnails (keyed by storyboard-relative path)
+  const audioPeaksByPath = ref<Record<string, AudioPeaks>>({});
+  const thumbnailsByPath = ref<Record<string, string>>({});
+  const inFlightPeaks = new Set<string>();
+  const inFlightThumbs = new Set<string>();
+  let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Render & UI options
   const useNvenc = ref<boolean>(false);
@@ -366,9 +378,18 @@ export const useStoryforgeStore = defineStore('storyforge', () => {
     validation.value = payload.validation;
     isDirty.value = false;
     isPlaying.value = false;
+    shuttleRate.value = 1;
     currentTimeSec.value = 0;
     lastRenderSummary.value = null;
     lastShortsSummary.value = null;
+    audioPeaksByPath.value = {};
+    thumbnailsByPath.value = {};
+    inFlightPeaks.clear();
+    inFlightThumbs.clear();
+    if (autoSaveTimer !== null) {
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
+    }
 
     const firstSegment = storyboard.value.segments[0];
     selectedSegmentId.value = firstSegment ? firstSegment.id : null;
@@ -386,6 +407,167 @@ export const useStoryforgeStore = defineStore('storyforge', () => {
 
   function setPlaying(playing: boolean): void {
     isPlaying.value = playing;
+    if (!playing) {
+      shuttleRate.value = 1;
+    }
+  }
+
+  function shuttleBackward(): void {
+    if (!isPlaying.value || shuttleRate.value > 0) {
+      shuttleRate.value = -1;
+      isPlaying.value = true;
+    } else if (shuttleRate.value > -2) {
+      shuttleRate.value = -2;
+    }
+  }
+
+  function shuttleStop(): void {
+    shuttleRate.value = 1;
+    isPlaying.value = false;
+  }
+
+  function shuttleForward(): void {
+    if (!isPlaying.value || shuttleRate.value < 0) {
+      shuttleRate.value = 1;
+      isPlaying.value = true;
+    } else if (shuttleRate.value < 2) {
+      shuttleRate.value = 2;
+    }
+  }
+
+  function stepToAdjacentCut(direction: -1 | 1): void {
+    const epsilon = 0.05;
+    const points = new Set<number>([0]);
+    for (const span of segmentSpans.value) {
+      points.add(round2(span.startSec));
+      points.add(round2(span.endSec));
+    }
+    for (const pause of transcript.value?.chapter_pauses ?? []) {
+      points.add(round2(pause.suggested_anchor_sec));
+    }
+    if (totalDurationSec.value > 0) {
+      points.add(round2(totalDurationSec.value));
+    }
+    const sorted = Array.from(points).sort((a, b) => a - b);
+    const now = currentTimeSec.value;
+    if (direction < 0) {
+      let target = 0;
+      for (const pt of sorted) {
+        if (pt < now - epsilon) {
+          target = pt;
+        } else {
+          break;
+        }
+      }
+      seekTo(target);
+    } else {
+      for (const pt of sorted) {
+        if (pt > now + epsilon) {
+          seekTo(pt);
+          return;
+        }
+      }
+      if (totalDurationSec.value > 0) {
+        seekTo(totalDurationSec.value);
+      }
+    }
+  }
+
+  function scheduleAutoSave(delayMs = 450): void {
+    if (!isTauriRuntime() || !episodeDir.value || !storyboard.value) {
+      return;
+    }
+    if (autoSaveTimer !== null) {
+      clearTimeout(autoSaveTimer);
+    }
+    autoSaveTimer = setTimeout(() => {
+      autoSaveTimer = null;
+      if (isDirty.value && episodeDir.value && storyboard.value) {
+        void saveCurrentStoryboard();
+      }
+    }, delayMs);
+  }
+
+  function trimSegmentDuration(id: string, newDurationSec: number): void {
+    if (!Number.isFinite(newDurationSec)) {
+      return;
+    }
+    const clamped = round2(Math.max(0.25, newDurationSec));
+    updateSegment(id, { duration_sec: clamped });
+  }
+
+  function resizeShortRange(index: number, startSec: number, endSec: number): void {
+    if (!Number.isFinite(startSec) || !Number.isFinite(endSec)) {
+      return;
+    }
+    const safeStart = round2(Math.max(0, startSec));
+    const safeEnd = round2(Math.max(safeStart + 0.5, endSec));
+    updateShort(index, { start_sec: safeStart, end_sec: safeEnd });
+  }
+
+  async function loadAudioPeaks(relativePath: string): Promise<AudioPeaks | null> {
+    const trimmed = relativePath.trim();
+    if (!isTauriRuntime() || !episodeDir.value || trimmed.length === 0) {
+      return null;
+    }
+    const existing = audioPeaksByPath.value[trimmed];
+    if (existing) {
+      return existing;
+    }
+    if (inFlightPeaks.has(trimmed)) {
+      return null;
+    }
+
+    const activeDir = episodeDir.value;
+    inFlightPeaks.add(trimmed);
+    try {
+      const peaks = await getAudioPeaks(activeDir, trimmed);
+      if (episodeDir.value === activeDir) {
+        audioPeaksByPath.value = {
+          ...audioPeaksByPath.value,
+          [trimmed]: peaks,
+        };
+      }
+      return peaks;
+    } catch (err) {
+      console.warn(`[store] Failed to load audio peaks for "${trimmed}":`, err);
+      return null;
+    } finally {
+      inFlightPeaks.delete(trimmed);
+    }
+  }
+
+  async function loadAssetThumbnail(relativePath: string): Promise<string | null> {
+    const trimmed = relativePath.trim();
+    if (!isTauriRuntime() || !episodeDir.value || trimmed.length === 0) {
+      return null;
+    }
+    const existing = thumbnailsByPath.value[trimmed];
+    if (existing) {
+      return existing;
+    }
+    if (inFlightThumbs.has(trimmed)) {
+      return null;
+    }
+
+    const activeDir = episodeDir.value;
+    inFlightThumbs.add(trimmed);
+    try {
+      const thumbPath = await getAssetThumbnail(activeDir, trimmed);
+      const url = toAssetUrl(activeDir, thumbPath);
+      if (url.length > 0 && episodeDir.value === activeDir) {
+        thumbnailsByPath.value = {
+          ...thumbnailsByPath.value,
+          [trimmed]: url,
+        };
+      }
+      return url.length > 0 ? url : null;
+    } catch (err) {
+      console.warn(`[store] Failed to load thumbnail for "${trimmed}":`, err);
+      return null;
+    } finally {
+      inFlightThumbs.delete(trimmed);
+    }
   }
 
   function seekTo(sec: number): void {
@@ -944,7 +1126,10 @@ export const useStoryforgeStore = defineStore('storyforge', () => {
     selectedShortName,
     currentTimeSec,
     isPlaying,
+    shuttleRate,
     previewAspect,
+    audioPeaksByPath,
+    thumbnailsByPath,
     useNvenc,
     noCache,
     isBusy,
@@ -974,12 +1159,17 @@ export const useStoryforgeStore = defineStore('storyforge', () => {
     importAssets,
     addSegmentFromAsset,
     updateSegment,
+    trimSegmentDuration,
     removeSegment,
     duplicateSegment,
     reorderSegments,
     addShort,
     updateShort,
+    resizeShortRange,
     removeShort,
+    loadAudioPeaks,
+    loadAssetThumbnail,
+    scheduleAutoSave,
     runAnalyze,
     runValidate,
     runRenderMain,
@@ -989,6 +1179,10 @@ export const useStoryforgeStore = defineStore('storyforge', () => {
     downloadModel,
     seekTo,
     setPlaying,
+    shuttleBackward,
+    shuttleStop,
+    shuttleForward,
+    stepToAdjacentCut,
     clearError,
     clearStatus,
     openPath,

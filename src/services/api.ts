@@ -4,6 +4,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { t } from '@/i18n';
 import type {
   AppInfo,
+  AudioPeaks,
   EpisodePayload,
   ImportedAsset,
   JobProgressEvent,
@@ -260,6 +261,22 @@ export async function importMediaAssets(
   return invoke<ImportedAsset[]>('import_media_assets', {
     episodeDir,
     sourcePaths,
+  });
+}
+
+export async function getAudioPeaks(episodeDir: string, relativePath: string): Promise<AudioPeaks> {
+  assertTauriRuntime();
+  return invoke<AudioPeaks>('get_audio_peaks', {
+    episodeDir,
+    relativePath,
+  });
+}
+
+export async function getAssetThumbnail(episodeDir: string, relativePath: string): Promise<string> {
+  assertTauriRuntime();
+  return invoke<string>('get_asset_thumbnail', {
+    episodeDir,
+    relativePath,
   });
 }
 

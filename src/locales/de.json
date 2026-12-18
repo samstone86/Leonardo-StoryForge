@@ -49,6 +49,9 @@
     "pause": "Pause",
     "jumpBack": "5s zurück",
     "jumpForward": "5s vor",
+    "prevCut": "Vorheriger Schnitt",
+    "nextCut": "Nächster Schnitt",
+    "videoError": "Video-Vorschau konnte nicht geladen werden: {detail}",
     "transcriptToggle": "Transkript",
     "noSegment": "Kein Segment am Playhead",
     "noVisualAsset": "Ziehe Flow-Clips oder Standbilder auf die Timeline für die Live-Vorschau.",
@@ -177,7 +180,16 @@
     "zoomOutBadge": "ZOOM OUT",
     "duplicate": "Segment duplizieren",
     "delete": "Segment löschen",
-    "total": "Gesamt {time}"
+    "total": "Gesamt {time}",
+    "zoomIn": "Hineinzoomen",
+    "zoomOut": "Herauszoomen",
+    "zoomFit": "An Fenster anpassen",
+    "trackShorts": "9:16 Shorts",
+    "trackVisuals": "Visuals",
+    "trackVoiceover": "Voiceover",
+    "trackMusic": "Musik",
+    "addShort": "Short",
+    "shortcutsHint": "Leertaste · J/K/L · ←/→ · Strg+Scroll · Alt=Kein Snap"
   },
   "whisper": {
     "title": "Lokale Whisper-Transkription",

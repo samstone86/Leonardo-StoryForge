@@ -49,6 +49,9 @@
     "pause": "Pause",
     "jumpBack": "Back 5s",
     "jumpForward": "Forward 5s",
+    "prevCut": "Previous cut",
+    "nextCut": "Next cut",
+    "videoError": "Video preview could not be loaded: {detail}",
     "transcriptToggle": "Transcript",
     "noSegment": "No segment at playhead",
     "noVisualAsset": "Drop Flow clips or stills onto the timeline to start previewing.",
@@ -177,7 +180,16 @@
     "zoomOutBadge": "ZOOM OUT",
     "duplicate": "Duplicate segment",
     "delete": "Delete segment",
-    "total": "Total {time}"
+    "total": "Total {time}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomFit": "Fit timeline",
+    "trackShorts": "9:16 Shorts",
+    "trackVisuals": "Visuals",
+    "trackVoiceover": "Voiceover",
+    "trackMusic": "Music",
+    "addShort": "Short",
+    "shortcutsHint": "Space · J/K/L · ←/→ · Ctrl+Scroll · Alt=No Snap"
   },
   "whisper": {
     "title": "Local Whisper Transcription Setup",

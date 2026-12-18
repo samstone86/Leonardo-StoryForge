@@ -69,7 +69,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 function handleGlobalKeydown(event: KeyboardEvent): void {
-  if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
   }
   if (!store.hasEpisode || isEditableElement(event.target)) {
@@ -78,8 +78,34 @@ function handleGlobalKeydown(event: KeyboardEvent): void {
   if (store.whisperModalOpen || newEpisodeDialogRef.value?.open) {
     return;
   }
-  event.preventDefault();
-  store.setPlaying(!store.isPlaying);
+  switch (event.code) {
+    case 'Space':
+      event.preventDefault();
+      store.setPlaying(!store.isPlaying);
+      break;
+    case 'KeyJ':
+      event.preventDefault();
+      store.shuttleBackward();
+      break;
+    case 'KeyK':
+      event.preventDefault();
+      store.shuttleStop();
+      break;
+    case 'KeyL':
+      event.preventDefault();
+      store.shuttleForward();
+      break;
+    case 'ArrowLeft':
+      event.preventDefault();
+      store.stepToAdjacentCut(-1);
+      break;
+    case 'ArrowRight':
+      event.preventDefault();
+      store.stepToAdjacentCut(1);
+      break;
+    default:
+      break;
+  }
 }
 
 onMounted(() => {
@@ -222,7 +248,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Bottom Storyboard Timeline -->
-      <div class="h-52 shrink-0">
+      <div class="h-[268px] shrink-0">
         <StoryboardTimeline />
       </div>
     </template>

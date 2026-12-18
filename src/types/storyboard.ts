@@ -179,6 +179,14 @@ export interface ImportedAsset {
   height: number | null;
 }
 
+/** Compact peak-amplitude waveform envelope from `leonardo-core` (camelCase JSON). */
+export interface AudioPeaks {
+  sampleRateHz: number;
+  peaksPerSec: number;
+  durationSecs: number;
+  values: number[];
+}
+
 export interface EpisodePayload {
   episode_dir: string;
   storyboard_path: string;
