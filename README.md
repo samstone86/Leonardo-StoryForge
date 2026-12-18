@@ -31,4 +31,16 @@ cargo run -p storyforge-cli -- shorts --storyboard ./episodes/rome-476/storyboar
 npx @tauri-apps/cli@2 dev
 ```
 
-See [AGENTS.md](./AGENTS.md) for the complete `storyboard.json` schema and headless AI-agent workflow.
+## AI Agent Skill (Cross-Platform)
+
+Leonardo StoryForge ships a cross-platform Agent Skill at [`.agents/skills/leonardo-storyforge/SKILL.md`](./.agents/skills/leonardo-storyforge/SKILL.md) (compatible with Antigravity, Claude Code, Codex, Cursor, Gemini CLI, and `npx skills`) so AI agents can autonomously produce 16:9 episodes and 9:16 Shorts from any episode folder on Windows, macOS, or Linux.
+
+```bash
+# 1. Install the `storyforge` CLI into PATH (or download a prebuilt binary from Releases)
+cargo install --git https://github.com/samstone86/Leonardo-StoryForge.git storyforge-cli
+
+# 2. Install the skill globally for your AI agent
+npx skills add samstone86/Leonardo-StoryForge -g
+```
+
+See [AGENTS.md](./AGENTS.md) for repository conventions and the full `storyboard.json` schema.

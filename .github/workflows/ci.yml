@@ -10,10 +10,16 @@ on:
     paths-ignore:
       - 'website/**'
       - '.github/workflows/pages.yml'
+      - '.agents/**'
+      - 'README.md'
+      - 'AGENTS.md'
   pull_request:
     paths-ignore:
       - 'website/**'
       - '.github/workflows/pages.yml'
+      - '.agents/**'
+      - 'README.md'
+      - 'AGENTS.md'
   workflow_dispatch:
     inputs:
       create_release:
