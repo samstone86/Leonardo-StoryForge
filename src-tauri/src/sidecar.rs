@@ -5,13 +5,13 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use leonardo_core::models::WhisperModelSize;
+use leonardo_core::whisper_setup;
 use leonardo_core::ToolPaths;
 use storyforge_core::{
-    default_whisper_bin_dirs, default_whisper_model_dirs, STORYFORGE_WHISPER_CLI_ENV,
+    default_whisper_bin_dirs, default_whisper_model_dirs, LEONARDO_WHISPER_CLI_ENV,
+    STORYFORGE_WHISPER_CLI_ENV,
 };
 use tauri::{AppHandle, Manager};
-
-const WHISPER_BINARY_NAMES: [&str; 2] = ["whisper-cli", "whisper-main"];
 
 /// User-facing LGPL notice for bundled or system FFmpeg and FFprobe binaries.
 pub const FFMPEG_LGPL_NOTICE: &str = "\
@@ -164,61 +164,31 @@ pub fn check_sidecars_available(app: &AppHandle) -> bool {
     resolve_ffmpeg(app).is_some() && resolve_ffprobe(app).is_some()
 }
 
-/// Resolves an explicit `STORYFORGE_WHISPER_CLI` environment override when it points to an
-/// existing file.
-fn resolve_whisper_from_env(env_override: Option<&str>) -> Option<PathBuf> {
-    env_override
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .filter(|path| path.is_file())
-}
+/// Collects bundled Tauri sidecar directories (`exe_dir`, `exe_dir/binaries`,
+/// `resource_dir`, `resource_dir/binaries`) plus `<app_data_dir>/bin`.
+fn whisper_priority_dirs(app: &AppHandle) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut push_unique = |dir: PathBuf| {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    };
 
-/// Searches the given directories in order for `whisper-cli` or `whisper-main`
-/// (exact executable name or target-triple-suffixed binary).
-fn find_whisper_in_dirs(dirs: &[PathBuf]) -> Option<PathBuf> {
-    for dir in dirs {
-        for name in WHISPER_BINARY_NAMES {
-            if let Some(found) = existing_file(dir.join(executable_name(name))) {
-                return Some(found);
-            }
-            if let Some(found) = find_prefixed_in_dir(dir, name) {
-                return Some(found);
-            }
+    if let Ok(current_exe) = env::current_exe() {
+        if let Some(exe_dir) = current_exe.parent() {
+            push_unique(exe_dir.to_path_buf());
+            push_unique(exe_dir.join("binaries"));
         }
     }
-
-    None
-}
-
-/// Pure resolution helper enforcing the Whisper CLI lookup order:
-/// 1. `STORYFORGE_WHISPER_CLI` environment override
-/// 2. Bundled Tauri sidecar
-/// 3. User / shared StoryForge binary directories
-/// 4. System `PATH`
-fn resolve_whisper_with<FBundled, FSystemPath>(
-    env_override: Option<&str>,
-    find_bundled: FBundled,
-    bin_dirs: &[PathBuf],
-    find_system_path: FSystemPath,
-) -> Option<PathBuf>
-where
-    FBundled: FnOnce() -> Option<PathBuf>,
-    FSystemPath: FnOnce() -> Option<PathBuf>,
-{
-    if let Some(found) = resolve_whisper_from_env(env_override) {
-        return Some(found);
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        push_unique(resource_dir.clone());
+        push_unique(resource_dir.join("binaries"));
+    }
+    if let Ok(data_dir) = app.path().app_data_dir() {
+        push_unique(data_dir.join("bin"));
     }
 
-    if let Some(found) = find_bundled() {
-        return Some(found);
-    }
-
-    if let Some(found) = find_whisper_in_dirs(bin_dirs) {
-        return Some(found);
-    }
-
-    find_system_path()
+    dirs
 }
 
 /// Returns the ordered list of user binary directories searched for `whisper-cli` /
@@ -237,29 +207,17 @@ pub fn whisper_bin_search_dirs(app: &AppHandle) -> Vec<PathBuf> {
     dirs
 }
 
-/// Resolves the `whisper.cpp` CLI executable (`whisper-cli` or `whisper-main`),
-/// checking in order:
-/// 1. `STORYFORGE_WHISPER_CLI` environment variable (if set and points to an existing file)
-/// 2. Bundled Tauri sidecar (`whisper-cli` / `whisper-main`, including target-triple-suffixed names)
-/// 3. `<app_data_dir>/bin/` and `storyforge_core::default_whisper_bin_dirs()`
-/// 4. System `PATH` (`whisper-cli` / `whisper-main`)
+/// Resolves the `whisper.cpp` CLI executable (`whisper-cli` or `whisper-main`) via
+/// [`leonardo_core::whisper_setup::resolve_whisper_cli`], checking in order:
+/// 1. `STORYFORGE_WHISPER_CLI`, then `LEONARDO_WHISPER_CLI` environment variables
+/// 2. Bundled Tauri sidecars (`exe_dir`, `resource_dir`, `binaries/`) and `<app_data_dir>/bin`
+/// 3. System `PATH` (`whisper-cli` / `whisper-main`)
+/// 4. Shared Leonardo / StoryForge / PreCut default binary directories
 pub fn resolve_whisper(app: &AppHandle) -> Option<PathBuf> {
-    let env_val = env::var(STORYFORGE_WHISPER_CLI_ENV).ok();
-    let bin_dirs = whisper_bin_search_dirs(app);
-
-    resolve_whisper_with(
-        env_val.as_deref(),
-        || {
-            WHISPER_BINARY_NAMES
-                .iter()
-                .find_map(|name| find_bundled_sidecar(app, name))
-        },
-        &bin_dirs,
-        || {
-            WHISPER_BINARY_NAMES
-                .iter()
-                .find_map(|name| find_in_system_path(name))
-        },
+    let priority_dirs = whisper_priority_dirs(app);
+    whisper_setup::resolve_whisper_cli(
+        &[STORYFORGE_WHISPER_CLI_ENV, LEONARDO_WHISPER_CLI_ENV],
+        &priority_dirs,
     )
 }
 
@@ -292,8 +250,9 @@ pub fn whisper_models_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Returns the ordered list of directories searched for installed Whisper GGML models:
-/// `<app_data_dir>/whisper-models` first, followed by shared `storyforge-core` AppData
-/// directories (`leonardo-storyforge/whisper-models`, `leonardo-precut/whisper-models`).
+/// `<app_data_dir>/whisper-models` first, followed by shared `leonardo-core` AppData
+/// directories (`leonardo/whisper-models`, `leonardo-storyforge/whisper-models`,
+/// `leonardo-precut/whisper-models`).
 pub fn whisper_model_search_dirs(app: &AppHandle) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(data_dir) = app.path().app_data_dir() {
@@ -312,27 +271,16 @@ pub fn whisper_model_path(app: &AppHandle, model: WhisperModelSize) -> Result<Pa
     Ok(whisper_models_dir(app)?.join(model.file_name()))
 }
 
-/// Lists all Whisper GGML models currently installed as non-empty files in any known models dir.
+/// Lists all Whisper GGML models currently installed as non-empty files across
+/// `<app_data_dir>/whisper-models` and shared Leonardo default model directories.
 pub fn list_installed_whisper_models(app: &AppHandle) -> Vec<WhisperModelSize> {
-    let search_dirs = whisper_model_search_dirs(app);
-    let candidates = [
-        WhisperModelSize::Tiny,
-        WhisperModelSize::Base,
-        WhisperModelSize::Small,
-    ];
-
-    candidates
-        .into_iter()
-        .filter(|model| {
-            let file_name = model.file_name();
-            search_dirs.iter().any(|dir| {
-                let path = dir.join(file_name);
-                std::fs::metadata(&path)
-                    .map(|meta| meta.is_file() && meta.len() > 0)
-                    .unwrap_or(false)
-            })
-        })
-        .collect()
+    let extra_dirs = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| vec![dir.join("whisper-models")])
+        .unwrap_or_default();
+    whisper_setup::list_installed_whisper_models(&extra_dirs)
 }
 
 #[cfg(test)]
@@ -355,51 +303,57 @@ mod tests {
     }
 
     #[test]
-    fn resolve_whisper_prefers_env_then_bundled_then_bin_dirs_then_path() {
+    fn resolve_whisper_prefers_storyforge_env_then_leonardo_env_then_priority_then_fallback() {
         let dir = make_temp_dir("precedence");
-        let env_bin = dir.join(executable_name("custom-whisper"));
-        let bundled_bin = dir.join(executable_name("bundled-whisper"));
-        let bin_dir = dir.join("bin");
-        fs::create_dir_all(&bin_dir).unwrap();
-        let dir_bin = bin_dir.join(executable_name("whisper-cli"));
-        let path_bin = dir.join(executable_name("path-whisper"));
+        let sf_env_bin = dir.join(executable_name("sf-whisper"));
+        let leo_env_bin = dir.join(executable_name("leo-whisper"));
+        let bundled_dir = dir.join("bundled");
+        let fallback_dir = dir.join("fallback");
+        fs::create_dir_all(&bundled_dir).unwrap();
+        fs::create_dir_all(&fallback_dir).unwrap();
 
-        fs::write(&env_bin, b"env").unwrap();
+        let bundled_bin = bundled_dir.join(executable_name("whisper-cli"));
+        let fallback_bin = fallback_dir.join(executable_name("whisper-cli"));
+
+        fs::write(&sf_env_bin, b"sf").unwrap();
+        fs::write(&leo_env_bin, b"leo").unwrap();
         fs::write(&bundled_bin, b"bundled").unwrap();
-        fs::write(&dir_bin, b"dir").unwrap();
-        fs::write(&path_bin, b"path").unwrap();
+        fs::write(&fallback_bin, b"fallback").unwrap();
 
-        let env_str = env_bin.to_string_lossy().to_string();
-        let dirs = [bin_dir];
+        let sf_str = sf_env_bin.to_string_lossy().to_string();
+        let leo_str = leo_env_bin.to_string_lossy().to_string();
+        let priority = [bundled_dir];
+        let fallback = [fallback_dir];
 
-        let r1 = resolve_whisper_with(
-            Some(&env_str),
-            || Some(bundled_bin.clone()),
-            &dirs,
-            || Some(path_bin.clone()),
+        let r1 = whisper_setup::resolve_whisper_cli_with_env(
+            &[Some(&sf_str), Some(&leo_str)],
+            &priority,
+            &fallback,
+            false,
         );
-        assert_eq!(r1, Some(env_bin));
+        assert_eq!(r1, Some(sf_env_bin));
 
         let missing = dir.join("does-not-exist").to_string_lossy().to_string();
-        let r2 = resolve_whisper_with(
-            Some(&missing),
-            || Some(bundled_bin.clone()),
-            &dirs,
-            || Some(path_bin.clone()),
+        let r2 = whisper_setup::resolve_whisper_cli_with_env(
+            &[Some(&missing), Some(&leo_str)],
+            &priority,
+            &fallback,
+            false,
         );
-        assert_eq!(r2, Some(bundled_bin));
+        assert_eq!(r2, Some(leo_env_bin));
 
-        let r3 = resolve_whisper_with(None, || None, &dirs, || Some(path_bin.clone()));
-        assert_eq!(r3, Some(dir_bin));
+        let r3 =
+            whisper_setup::resolve_whisper_cli_with_env(&[None, None], &priority, &fallback, false);
+        assert_eq!(r3, Some(bundled_bin));
 
-        let r4 = resolve_whisper_with(None, || None, &[], || Some(path_bin.clone()));
-        assert_eq!(r4, Some(path_bin));
+        let r4 = whisper_setup::resolve_whisper_cli_with_env(&[None, None], &[], &fallback, false);
+        assert_eq!(r4, Some(fallback_bin));
 
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn find_whisper_in_dirs_matches_prefixed_target_triple_binary() {
+    fn resolve_whisper_matches_prefixed_target_triple_binary() {
         let dir = make_temp_dir("prefixed");
         let suffixed = if cfg!(target_os = "windows") {
             dir.join("whisper-cli-x86_64-pc-windows-msvc.exe")
@@ -408,7 +362,12 @@ mod tests {
         };
         fs::write(&suffixed, b"bin").unwrap();
 
-        let actual = find_whisper_in_dirs(std::slice::from_ref(&dir));
+        let actual = whisper_setup::resolve_whisper_cli_with_env(
+            &[],
+            std::slice::from_ref(&dir),
+            &[],
+            false,
+        );
         assert_eq!(actual, Some(suffixed));
 
         let _ = fs::remove_dir_all(&dir);

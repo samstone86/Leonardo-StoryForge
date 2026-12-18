@@ -21,7 +21,7 @@ npm install
 # Fetch strictly-LGPL FFmpeg/FFprobe sidecars (Windows/Linux)
 npm run fetch:sidecars
 
-# Build static MIT-licensed whisper-cli sidecar (Windows/macOS/Linux)
+# Fetch prebuilt static MIT-licensed whisper-cli sidecar (from leonardo-core releases)
 npm run fetch:whisper
 
 # Check tool status & install whisper-cli + GGML model in one command (CLI / headless)
@@ -53,6 +53,6 @@ storyforge setup --model base --install-whisper --json
 npx skills add samstone86/Leonardo-StoryForge -g
 ```
 
-> **Custom Whisper binary:** Set `STORYFORGE_WHISPER_CLI=/path/to/whisper-cli` to override the `whisper-cli` executable for both the CLI and Desktop app.
+> **Custom Whisper binary / model:** Set `STORYFORGE_WHISPER_CLI=/path/to/whisper-cli` (or shared `LEONARDO_WHISPER_CLI`) and `STORYFORGE_WHISPER_MODEL` (or `LEONARDO_WHISPER_MODEL`) to override Whisper paths for both the CLI and Desktop app. Prebuilt static `whisper-cli` binaries are hosted centrally in [`leonardo-core` (`whisper-v1.9.6`)](https://github.com/samstone86/leonardo-core/releases/tag/whisper-v1.9.6).
 
 See [AGENTS.md](./AGENTS.md) for repository conventions and the full `storyboard.json` schema.

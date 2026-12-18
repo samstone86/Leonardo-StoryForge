@@ -36,8 +36,8 @@ storyforge setup --json
 storyforge setup --model base --install-whisper --json
 ```
 
-- This downloads the prebuilt static `whisper-cli` binary into the local StoryForge `bin/` directory and downloads the requested GGML model (`tiny` / `base` / `small`) into the shared `whisper-models/` directory.
-- **Custom binary override:** Set `STORYFORGE_WHISPER_CLI=/path/to/whisper-cli` to point both the CLI and Desktop app at a specific `whisper-cli` executable.
+- This downloads the prebuilt static `whisper-cli` binary (from `samstone86/leonardo-core` `whisper-v1.9.6`) into the local StoryForge `bin/` directory and downloads the requested GGML model (`tiny` / `base` / `small`) into the shared `whisper-models/` directory (shared across StoryForge, PreCut, and `leonardo/whisper-models`).
+- **Custom binary override:** Set `STORYFORGE_WHISPER_CLI=/path/to/whisper-cli` (or shared `LEONARDO_WHISPER_CLI`) to point both the CLI and Desktop app at a specific `whisper-cli` executable.
 - Also ensure `ffmpeg` and `ffprobe` (strictly LGPL) are available on `PATH` (check `ffmpeg` / `ffprobe` in `storyforge setup --json`).
 
 Always pass **`--json`** to every `storyforge` command so output is deterministic and machine-readable.
@@ -73,7 +73,7 @@ storyforge analyze \
   --json
 ```
 
-- `--model`: accepts `tiny`, `base`, `small`, or a direct path to a `.bin` GGML model file (falls back to `STORYFORGE_WHISPER_MODEL` env var and standard AppData `whisper-models/` directories). If `whisper-cli` or the model is not installed yet, run `storyforge setup --model base --install-whisper --json` (or override the binary path via `STORYFORGE_WHISPER_CLI`).
+- `--model`: accepts `tiny`, `base`, `small`, or a direct path to a `.bin` GGML model file (falls back to `STORYFORGE_WHISPER_MODEL` / `LEONARDO_WHISPER_MODEL` env vars and standard shared AppData `whisper-models/` directories). If `whisper-cli` or the model is not installed yet, run `storyforge setup --model base --install-whisper --json` (or override the binary path via `STORYFORGE_WHISPER_CLI` / `LEONARDO_WHISPER_CLI`).
 - `--language`: set explicitly (`de`, `en`, etc.) when the language is known for higher accuracy; otherwise use `auto`.
 - Output includes:
   - `duration_sec`: master duration of the episode.

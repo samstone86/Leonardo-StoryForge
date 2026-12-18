@@ -2,9 +2,9 @@
 //! Leonardo StoryForge.
 //!
 //! Shared identically by the headless `storyforge` CLI and the Tauri 2 Studio desktop app.
-//! All media primitives (`ToolPaths`, `probe`, `whisper`, `audio_mix`, `encoder`, `render`) are
-//! delegated to `leonardo-core` and strictly limited to LGPL FFmpeg encoders (`h264_nvenc`,
-//! `h264_mf`, `h264_videotoolbox`, `libopenh264`, `mpeg4`).
+//! All media primitives (`ToolPaths`, `probe`, `whisper`, `whisper_setup`, `audio_mix`,
+//! `encoder`, `render`) are delegated to `leonardo-core` and strictly limited to LGPL FFmpeg
+//! encoders (`h264_nvenc`, `h264_mf`, `h264_videotoolbox`, `libopenh264`, `mpeg4`).
 
 pub mod analyze;
 pub mod error;
@@ -42,7 +42,8 @@ pub use tools::{
     default_storyforge_bin_dir, default_storyforge_models_dir, default_whisper_bin_dirs,
     default_whisper_model_dirs, discover_tools, discover_tools_with_env, parse_whisper_model_size,
     resolve_whisper_model, resolve_whisper_model_with_env, whisper_model_size_label,
-    STORYFORGE_WHISPER_CLI_ENV, STORYFORGE_WHISPER_MODEL_ENV,
+    LEONARDO_WHISPER_CLI_ENV, LEONARDO_WHISPER_MODEL_ENV, STORYFORGE_WHISPER_CLI_ENV,
+    STORYFORGE_WHISPER_MODEL_ENV,
 };
 pub use validate::{
     validate_storyboard, validate_storyboard_loaded, validate_storyboard_with_known_voiceover,

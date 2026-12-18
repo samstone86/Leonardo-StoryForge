@@ -1,28 +1,25 @@
 //! Environment setup, status inspection, and `curl`-based Whisper model/binary downloads.
+//!
+//! All `curl` download and asset resolution primitives are delegated to
+//! [`leonardo_core::whisper_setup`].
 
-use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::atomic::AtomicBool;
 
 use leonardo_core::models::WhisperModelSize;
-use leonardo_core::ToolPaths;
+use leonardo_core::whisper_setup;
+use leonardo_core::{MediaError, ToolPaths};
 use serde::{Deserialize, Serialize};
+
+pub use leonardo_core::whisper_setup::{
+    whisper_release_asset_name, WHISPER_CLI_RELEASE_BASE_URL as WHISPER_RELEASE_BASE_URL,
+};
 
 use crate::error::{Result, StoryforgeError};
 use crate::tools::{
     default_storyforge_bin_dir, default_storyforge_models_dir, default_whisper_model_dirs,
-    whisper_model_size_label, STORYFORGE_WHISPER_CLI_ENV,
+    whisper_model_size_label,
 };
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-/// Base GitHub Releases URL for prebuilt StoryForge `whisper-cli` binaries.
-pub const WHISPER_RELEASE_BASE_URL: &str =
-    "https://github.com/samstone86/Leonardo-StoryForge/releases/latest/download";
 
 /// Snapshot of external tool availability and installed Whisper GGML models.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,20 +67,10 @@ fn collect_setup_status_in_dirs(
     models_dir: PathBuf,
     bin_dir: PathBuf,
 ) -> SetupStatus {
-    let installed_models = [
-        WhisperModelSize::Tiny,
-        WhisperModelSize::Base,
-        WhisperModelSize::Small,
-    ]
-    .into_iter()
-    .filter(|size| {
-        let file_name = size.file_name();
-        model_dirs
-            .iter()
-            .any(|dir| is_non_empty_file(&dir.join(file_name)))
-    })
-    .map(|size| whisper_model_size_label(size).to_string())
-    .collect();
+    let installed_models = whisper_setup::list_installed_whisper_models_in_dirs(model_dirs)
+        .into_iter()
+        .map(|size| whisper_model_size_label(size).to_string())
+        .collect();
 
     SetupStatus {
         ffmpeg: tools.ffmpeg.clone(),
@@ -95,110 +82,11 @@ fn collect_setup_status_in_dirs(
     }
 }
 
-/// Returns the GitHub release asset filename for the current OS and CPU architecture, if
-/// a prebuilt `whisper-cli` binary is published for it.
-pub fn whisper_release_asset_name() -> Option<&'static str> {
-    whisper_release_asset_name_for(std::env::consts::OS, std::env::consts::ARCH)
-}
-
-fn whisper_release_asset_name_for(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("windows", "x86_64") => Some("whisper-cli-windows-x64.exe"),
-        ("macos", "aarch64") => Some("whisper-cli-macos-arm64"),
-        ("macos", "x86_64") => Some("whisper-cli-macos-x64"),
-        _ => None,
-    }
-}
-
 /// Downloads `url` to `dest_path` using `curl` with atomic temporary-file commit and
 /// cooperative cancellation via `cancel`.
 pub fn download_file_with_curl(url: &str, dest_path: &Path, cancel: &AtomicBool) -> Result<()> {
-    if cancel.load(Ordering::SeqCst) {
-        return Err(StoryforgeError::Cancelled);
-    }
-
-    if let Some(parent) = dest_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|err| StoryforgeError::io(parent, err))?;
-        }
-    }
-
-    let tmp_path = temp_part_path(dest_path);
-    let _ = fs::remove_file(&tmp_path);
-
-    let mut cmd = Command::new("curl");
-    cmd.args(["-fL", "--retry", "2", "--silent", "--show-error", "-o"])
-        .arg(&tmp_path)
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|err| StoryforgeError::io(dest_path, err))?;
-
-    let status = loop {
-        if cancel.load(Ordering::SeqCst) {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = fs::remove_file(&tmp_path);
-            return Err(StoryforgeError::Cancelled);
-        }
-
-        match child.try_wait() {
-            Ok(Some(exit_status)) => break exit_status,
-            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
-            Err(err) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = fs::remove_file(&tmp_path);
-                return Err(StoryforgeError::io(dest_path, err));
-            }
-        }
-    };
-
-    if !status.success() {
-        let mut stderr_buf = String::new();
-        if let Some(mut stderr) = child.stderr.take() {
-            let _ = stderr.read_to_string(&mut stderr_buf);
-        }
-        let _ = fs::remove_file(&tmp_path);
-        let detail = stderr_buf.trim();
-        let message = if detail.is_empty() {
-            format!("curl download from '{url}' failed (exit status: {status})")
-        } else {
-            format!("curl download from '{url}' failed: {detail}")
-        };
-        return Err(StoryforgeError::io(
-            dest_path,
-            std::io::Error::other(message),
-        ));
-    }
-
-    if !is_non_empty_file(&tmp_path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(StoryforgeError::io(
-            dest_path,
-            std::io::Error::other(format!("Downloaded file from '{url}' is empty or missing")),
-        ));
-    }
-
-    if dest_path.exists() {
-        let _ = fs::remove_file(dest_path);
-    }
-    fs::rename(&tmp_path, dest_path).map_err(|err| {
-        let _ = fs::remove_file(&tmp_path);
-        StoryforgeError::io(dest_path, err)
-    })?;
-
-    Ok(())
+    whisper_setup::download_file_with_curl(url, dest_path, None, cancel, |_| {})
+        .map_err(map_setup_error)
 }
 
 /// Downloads a Whisper GGML model (`tiny` | `base` | `small`) into `target_dir`.
@@ -210,15 +98,8 @@ pub fn download_whisper_model_to_dir(
     force: bool,
     cancel: &AtomicBool,
 ) -> Result<PathBuf> {
-    fs::create_dir_all(target_dir).map_err(|err| StoryforgeError::io(target_dir, err))?;
-    let dest_path = target_dir.join(model.file_name());
-
-    if !force && is_non_empty_file(&dest_path) {
-        return Ok(dest_path);
-    }
-
-    download_file_with_curl(model.download_url(), &dest_path, cancel)?;
-    Ok(dest_path)
+    whisper_setup::download_whisper_model_with_progress(model, target_dir, force, cancel, |_| {})
+        .map_err(map_setup_error)
 }
 
 /// Downloads the prebuilt `whisper-cli` binary for the current platform into `target_dir`.
@@ -230,56 +111,23 @@ pub fn download_whisper_binary_to_dir(
     force: bool,
     cancel: &AtomicBool,
 ) -> Result<PathBuf> {
-    let asset = whisper_release_asset_name().ok_or_else(|| {
-        StoryforgeError::InvalidInput(format!(
-            "No prebuilt whisper-cli binary available for {}/{}. Install whisper.cpp manually and place whisper-cli on PATH or set {STORYFORGE_WHISPER_CLI_ENV}.",
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-        ))
-    })?;
-
-    fs::create_dir_all(target_dir).map_err(|err| StoryforgeError::io(target_dir, err))?;
-    let bin_name = if cfg!(windows) {
-        "whisper-cli.exe"
-    } else {
-        "whisper-cli"
-    };
-    let dest_path = target_dir.join(bin_name);
-
-    if !force && is_non_empty_file(&dest_path) {
-        return Ok(dest_path);
-    }
-
-    let url = format!("{WHISPER_RELEASE_BASE_URL}/{asset}");
-    download_file_with_curl(&url, &dest_path, cancel)?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = fs::Permissions::from_mode(0o755);
-        fs::set_permissions(&dest_path, perms)
-            .map_err(|err| StoryforgeError::io(&dest_path, err))?;
-    }
-
-    Ok(dest_path)
+    whisper_setup::download_whisper_binary_with_progress(target_dir, force, cancel, |_| {})
+        .map_err(map_setup_error)
 }
 
-fn temp_part_path(dest_path: &Path) -> PathBuf {
-    let mut tmp_os = dest_path.as_os_str().to_os_string();
-    tmp_os.push(".part");
-    PathBuf::from(tmp_os)
-}
-
-fn is_non_empty_file(path: &Path) -> bool {
-    fs::metadata(path)
-        .map(|meta| meta.is_file() && meta.len() > 0)
-        .unwrap_or(false)
+fn map_setup_error(err: MediaError) -> StoryforgeError {
+    match err {
+        MediaError::Cancelled => StoryforgeError::Cancelled,
+        MediaError::InvalidInput(msg) => StoryforgeError::InvalidInput(msg),
+        other => StoryforgeError::Media(other),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicU64;
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     static SETUP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -295,21 +143,31 @@ mod tests {
     }
 
     #[test]
-    fn whisper_release_asset_name_maps_supported_platforms() {
+    fn whisper_release_asset_name_and_base_url_delegate_to_leonardo_core() {
         assert_eq!(
-            whisper_release_asset_name_for("windows", "x86_64"),
+            WHISPER_RELEASE_BASE_URL,
+            whisper_setup::WHISPER_CLI_RELEASE_BASE_URL
+        );
+        assert_eq!(
+            whisper_setup::whisper_release_asset_name_for("windows", "x86_64"),
             Some("whisper-cli-windows-x64.exe")
         );
         assert_eq!(
-            whisper_release_asset_name_for("macos", "aarch64"),
+            whisper_setup::whisper_release_asset_name_for("macos", "aarch64"),
             Some("whisper-cli-macos-arm64")
         );
         assert_eq!(
-            whisper_release_asset_name_for("macos", "x86_64"),
+            whisper_setup::whisper_release_asset_name_for("macos", "x86_64"),
             Some("whisper-cli-macos-x64")
         );
-        assert_eq!(whisper_release_asset_name_for("linux", "x86_64"), None);
-        assert_eq!(whisper_release_asset_name_for("windows", "aarch64"), None);
+        assert_eq!(
+            whisper_setup::whisper_release_asset_name_for("linux", "x86_64"),
+            None
+        );
+        assert_eq!(
+            whisper_setup::whisper_release_asset_name_for("windows", "aarch64"),
+            None
+        );
     }
 
     #[test]
@@ -343,7 +201,7 @@ mod tests {
         );
         assert_eq!(status.models_dir, dir_a);
         assert_eq!(status.bin_dir, dir_b);
-        assert_eq!(status.installed_models, vec!["tiny", "small"]);
+        assert_eq!(status.installed_models, ["tiny", "small"]);
 
         let _ = fs::remove_dir_all(&dir_a);
         let _ = fs::remove_dir_all(&dir_b);

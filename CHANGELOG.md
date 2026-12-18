@@ -2,6 +2,14 @@
 
 All notable changes to **Leonardo StoryForge** are documented in this file.
 
+## [0.1.3] - 2026-12-18
+
+### Changed
+- Upgraded `leonardo-core` to `v0.2.0` and delegated Whisper CLI/model discovery, shared AppData directories (`leonardo`, `leonardo-storyforge`, `leonardo-precut`), `curl` downloads, and Tauri desktop model download progress to `leonardo_core::whisper_setup`.
+- Supported shared `LEONARDO_WHISPER_CLI` and `LEONARDO_WHISPER_MODEL` environment overrides alongside `STORYFORGE_WHISPER_CLI` and `STORYFORGE_WHISPER_MODEL`.
+- Replaced local/CI CMake compilation (`scripts/build-whisper-sidecar.mjs`) with the fast SHA-256-verified prebuilt fetcher `scripts/fetch-whisper-sidecar.mjs` (`npm run fetch:whisper`), fetching static `whisper-cli` binaries from `leonardo-core` (`whisper-v1.9.6`) and removing duplicate `whisper-cli-*` release uploads while keeping `whisper-cli` bundled in Tauri desktop installers.
+- Updated `README.md` and `.agents/skills/leonardo-storyforge/SKILL.md` for centralized `leonardo-core` `whisper-v1.9.6` binaries and `LEONARDO_WHISPER_*` overrides.
+
 ## [0.1.2] - 2026-12-18
 
 ### Added
