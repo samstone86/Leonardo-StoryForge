@@ -11,6 +11,7 @@ pub mod error;
 pub mod init;
 pub mod render;
 pub mod schema;
+pub mod setup;
 pub mod shorts;
 pub mod subtitles;
 pub mod tools;
@@ -28,14 +29,20 @@ pub use schema::{
     SubtitleStyle, TranscriptAnalysis, ValidationIssue, ValidationReport, VoiceoverConfig,
     STORYBOARD_SCHEMA_VERSION,
 };
+pub use setup::{
+    collect_setup_status, download_file_with_curl, download_whisper_binary_to_dir,
+    download_whisper_model_to_dir, whisper_release_asset_name, SetupReport, SetupStatus,
+    WHISPER_RELEASE_BASE_URL,
+};
 pub use shorts::{render_shorts, RenderShortsOptions};
 pub use subtitles::{
     format_ass_timestamp, generate_ass_subtitles, hex_to_ass_color, write_ass_subtitles,
 };
 pub use tools::{
-    default_storyforge_models_dir, default_whisper_model_dirs, discover_tools,
-    parse_whisper_model_size, resolve_whisper_model, resolve_whisper_model_with_env,
-    whisper_model_size_label, STORYFORGE_WHISPER_MODEL_ENV,
+    default_storyforge_bin_dir, default_storyforge_models_dir, default_whisper_bin_dirs,
+    default_whisper_model_dirs, discover_tools, discover_tools_with_env, parse_whisper_model_size,
+    resolve_whisper_model, resolve_whisper_model_with_env, whisper_model_size_label,
+    STORYFORGE_WHISPER_CLI_ENV, STORYFORGE_WHISPER_MODEL_ENV,
 };
 pub use validate::{
     validate_storyboard, validate_storyboard_loaded, validate_storyboard_with_known_voiceover,

@@ -5,7 +5,7 @@ description: >-
   cross-platform `storyforge` CLI (Leonardo StoryForge). Use whenever the user
   wants to create, edit, transcribe, validate, or render a video episode from a
   voiceover, Google Flow clips, still images, and background music using
-  `storyboard.json`, or when running `storyforge` (`init`, `analyze`,
+  `storyboard.json`, or when running `storyforge` (`setup`, `init`, `analyze`,
   `validate`, `render`, `shorts`).
 ---
 
@@ -17,19 +17,28 @@ Both the desktop app (**Leonardo StoryForge**) and the headless CLI (`storyforge
 
 ---
 
-## Step 0: Pre-Check (`storyforge` in `PATH`)
+## Step 0: Pre-Check (`storyforge` & Tooling Setup)
 
 Run a quick check before doing anything else:
 
 ```bash
 storyforge --version
+storyforge setup --json
 ```
 
-- **If found:** proceed to Step 1.
-- **If missing:** stop and give the user the install command for their OS:
+- **If `storyforge` is missing:** stop and give the user the install command for their OS:
   - **From source (Rust/Cargo):** `cargo install --git https://github.com/samstone86/Leonardo-StoryForge.git storyforge-cli`
   - **Prebuilt binaries (Windows / macOS):** Download `storyforge-windows-x64.exe`, `storyforge-macos-arm64`, or `storyforge-macos-x64` from https://github.com/samstone86/Leonardo-StoryForge/releases/latest and add it to `PATH` as `storyforge`.
-  - Also note that `ffmpeg` and `ffprobe` (strictly LGPL) must be available on `PATH`, plus `whisper-cli` + a GGML model (`tiny` / `base` / `small`) when running `analyze`.
+  - **Desktop app:** The **Leonardo StoryForge** Desktop installer bundles `whisper-cli` out-of-the-box (MIT-licensed, static single binary — Metal GPU on Apple Silicon, AVX2 CPU on Windows; GGML models are downloaded on demand and shared with the CLI).
+- **If `whisper_cli` or a GGML model (`tiny` / `base` / `small`) is missing in `storyforge setup --json`:** run the 1-command headless setup before `analyze`:
+
+```bash
+storyforge setup --model base --install-whisper --json
+```
+
+- This downloads the prebuilt static `whisper-cli` binary into the local StoryForge `bin/` directory and downloads the requested GGML model (`tiny` / `base` / `small`) into the shared `whisper-models/` directory.
+- **Custom binary override:** Set `STORYFORGE_WHISPER_CLI=/path/to/whisper-cli` to point both the CLI and Desktop app at a specific `whisper-cli` executable.
+- Also ensure `ffmpeg` and `ffprobe` (strictly LGPL) are available on `PATH` (check `ffmpeg` / `ffprobe` in `storyforge setup --json`).
 
 Always pass **`--json`** to every `storyforge` command so output is deterministic and machine-readable.
 
@@ -64,7 +73,7 @@ storyforge analyze \
   --json
 ```
 
-- `--model`: accepts `tiny`, `base`, `small`, or a direct path to a `.bin` GGML model file (falls back to `STORYFORGE_WHISPER_MODEL` env var and standard AppData `whisper-models/` directories).
+- `--model`: accepts `tiny`, `base`, `small`, or a direct path to a `.bin` GGML model file (falls back to `STORYFORGE_WHISPER_MODEL` env var and standard AppData `whisper-models/` directories). If `whisper-cli` or the model is not installed yet, run `storyforge setup --model base --install-whisper --json` (or override the binary path via `STORYFORGE_WHISPER_CLI`).
 - `--language`: set explicitly (`de`, `en`, etc.) when the language is known for higher accuracy; otherwise use `auto`.
 - Output includes:
   - `duration_sec`: master duration of the episode.

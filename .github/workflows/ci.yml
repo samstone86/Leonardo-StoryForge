@@ -100,10 +100,11 @@ jobs:
         with:
           workspaces: '. -> target'
 
-      - name: Prepare frontend dist and placeholder FFmpeg sidecars
+      - name: Prepare frontend dist and placeholder sidecars
         run: |
           mkdir -p dist
           node scripts/fetch-ffmpeg-sidecars.mjs --target x86_64-unknown-linux-gnu --placeholder
+          node scripts/build-whisper-sidecar.mjs --target x86_64-unknown-linux-gnu --placeholder
 
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -132,18 +133,24 @@ jobs:
             artifact_name: leonardo-storyforge-windows-x64
             cli_src: target/x86_64-pc-windows-msvc/release/storyforge.exe
             cli_dst: storyforge-windows-x64.exe
+            whisper_src: src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe
+            whisper_dst: whisper-cli-windows-x64.exe
           - os: macos-latest
             target: aarch64-apple-darwin
             bundles: dmg
             artifact_name: leonardo-storyforge-macos-arm64
             cli_src: target/aarch64-apple-darwin/release/storyforge
             cli_dst: storyforge-macos-arm64
+            whisper_src: src-tauri/binaries/whisper-cli-aarch64-apple-darwin
+            whisper_dst: whisper-cli-macos-arm64
           - os: macos-latest
             target: x86_64-apple-darwin
             bundles: dmg
             artifact_name: leonardo-storyforge-macos-x64
             cli_src: target/x86_64-apple-darwin/release/storyforge
             cli_dst: storyforge-macos-x64
+            whisper_src: src-tauri/binaries/whisper-cli-x86_64-apple-darwin
+            whisper_dst: whisper-cli-macos-x64
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
@@ -186,6 +193,15 @@ jobs:
         if: runner.os == 'macOS'
         run: bash scripts/build-ffmpeg-lgpl-macos.sh --target ${{ matrix.target }}
 
+      - name: Cache static whisper-cli sidecar
+        uses: actions/cache@v5
+        with:
+          path: src-tauri/binaries/whisper-cli-${{ matrix.target }}*
+          key: whisper-cpp-${{ matrix.target }}-v1.9.6-${{ hashFiles('scripts/build-whisper-sidecar.mjs') }}
+
+      - name: Build static whisper-cli sidecar
+        run: node scripts/build-whisper-sidecar.mjs --target ${{ matrix.target }}
+
       - name: Sync build version with release tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: node scripts/bump-version.mjs --ref "${{ github.ref }}"
@@ -198,6 +214,7 @@ jobs:
         run: |
           mkdir -p cli-dist
           cp "${{ matrix.cli_src }}" "cli-dist/${{ matrix.cli_dst }}"
+          cp "${{ matrix.whisper_src }}" "cli-dist/${{ matrix.whisper_dst }}"
 
       - name: Build Tauri desktop bundles
         run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
@@ -254,7 +271,7 @@ jobs:
           find release-artifacts -maxdepth 4 -ls
 
           mkdir -p release-files
-          find release-artifacts -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name 'storyforge-*' \) -exec cp -v {} release-files/ \;
+          find release-artifacts -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name 'storyforge-*' -o -name 'whisper-cli-*' \) -exec cp -v {} release-files/ \;
 
           if [[ -z "$(ls -A release-files)" ]]; then
             echo "::error::No release files found in release-artifacts!"

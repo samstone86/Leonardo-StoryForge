@@ -5,7 +5,7 @@ Desktop (**Tauri 2 + Vue 3 + daisyUI v5**) and headless **CLI (`storyforge`)** s
 ## Features
 
 - **Dual-Mode Workflow:** Full visual Tauri 2 Studio UI and headless `storyforge` CLI operate on the exact same `storyboard.json`.
-- **Whisper Voiceover Analysis:** Word-level timestamps, automatic chapter pause detection, `.srt` and styled `.ass` subtitle generation (`karaoke` active-word highlighting or `classic` centered style).
+- **Whisper Voiceover Analysis (Bundled Sidecar):** Word-level timestamps, automatic chapter pause detection, `.srt` and styled `.ass` subtitle generation (`karaoke` active-word highlighting or `classic` centered style). The Desktop installer bundles `whisper-cli` out-of-the-box (MIT-licensed, static single binary — Metal GPU on Apple Silicon, AVX2 CPU on Windows; GGML models downloaded on demand and shared with the CLI).
 - **Strict Validation for AI Agents:** `storyforge validate --json` checks file paths, schema invariants, and voiceover duration alignment (`±0.5 s` tolerance with exact `delta_sec`).
 - **Fast 16:9 Segment Pipeline:** Per-segment SHA-256 hash caching in `build/` → lossless FFmpeg `concat` → audio mix with voiceover master + looped, auto-ducked background music + sidecar `.srt`.
 - **Crisp Native 9:16 Shorts:** Renders directly from original source assets at `1080×1920` (`CoverCrop`, fresh Ken Burns zoom, burned-in `.ass` subtitles).
@@ -20,6 +20,13 @@ npm install
 
 # Fetch strictly-LGPL FFmpeg/FFprobe sidecars (Windows/Linux)
 npm run fetch:sidecars
+
+# Build static MIT-licensed whisper-cli sidecar (Windows/macOS/Linux)
+npm run fetch:whisper
+
+# Check tool status & install whisper-cli + GGML model in one command (CLI / headless)
+cargo run -p storyforge-cli -- setup --json
+cargo run -p storyforge-cli -- setup --model base --install-whisper --json
 
 # Run CLI workflow
 cargo run -p storyforge-cli -- init ./episodes/rome-476 --title "Rom 476 n. Chr."
@@ -39,8 +46,13 @@ Leonardo StoryForge ships a cross-platform Agent Skill at [`.agents/skills/leona
 # 1. Install the `storyforge` CLI into PATH (or download a prebuilt binary from Releases)
 cargo install --git https://github.com/samstone86/Leonardo-StoryForge.git storyforge-cli
 
-# 2. Install the skill globally for your AI agent
+# 2. One-command headless setup: install static whisper-cli + GGML base model (or check status via `storyforge setup --json`)
+storyforge setup --model base --install-whisper --json
+
+# 3. Install the skill globally for your AI agent
 npx skills add samstone86/Leonardo-StoryForge -g
 ```
+
+> **Custom Whisper binary:** Set `STORYFORGE_WHISPER_CLI=/path/to/whisper-cli` to override the `whisper-cli` executable for both the CLI and Desktop app.
 
 See [AGENTS.md](./AGENTS.md) for repository conventions and the full `storyboard.json` schema.

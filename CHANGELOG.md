@@ -2,6 +2,16 @@
 
 All notable changes to **Leonardo StoryForge** are documented in this file.
 
+## [0.1.2] - 2026-12-18
+
+### Added
+- Static `whisper.cpp` (`v1.9.6`, MIT) sidecar bundling in Tauri 2 desktop installers (`binaries/whisper-cli` in `tauri.conf.json` & capabilities) with Metal GPU acceleration on Apple Silicon and AVX2 CPU support on Windows.
+- Cross-platform `scripts/build-whisper-sidecar.mjs` (`npm run fetch:whisper`) with MSVC static CRT (`MultiThreaded`), Apple Silicon embedded Metal, Linux static build, atomic installation, and standalone `--help` verification.
+- Headless `storyforge setup` CLI subcommand (`--model`, `--install-whisper`, `--force`, `--json`) and `storyforge_core::setup` download helpers for GGML models and `whisper-cli` release binaries.
+- Shared `whisper-cli` and GGML model discovery across `STORYFORGE_WHISPER_CLI`, `PATH`, bundled Tauri sidecars, and shared StoryForge/PreCut local & Tauri AppData directories.
+- GitHub Actions CI caching (`actions/cache@v5`), multi-platform static `whisper-cli` builds, and `whisper-cli-*` GitHub Release assets.
+- Updated Leonardo StoryForge Agent Skill (`.agents/skills/leonardo-storyforge/SKILL.md`) and `README.md` with Whisper sidecar, `storyforge setup`, and `STORYFORGE_WHISPER_CLI` documentation.
+
 ## [0.1.1] - 2026-12-17
 
 ### Added

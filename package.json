@@ -1,7 +1,7 @@
 {
   "name": "leonardo-storyforge",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "fetch:sidecars": "node scripts/fetch-ffmpeg-sidecars.mjs",
+    "fetch:whisper": "node scripts/build-whisper-sidecar.mjs",
     "version:bump": "node scripts/bump-version.mjs --bump patch"
   },
   "dependencies": {

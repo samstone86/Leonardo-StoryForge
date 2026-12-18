@@ -13,9 +13,11 @@ use std::sync::atomic::AtomicBool;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use storyforge_core::{
-    analyze_voiceover, discover_tools, init_episode, render_main_video, render_shorts,
-    resolve_whisper_model, validate_storyboard, RenderMainOptions, RenderShortsOptions,
-    StoryforgeError,
+    analyze_voiceover, collect_setup_status, default_storyforge_bin_dir,
+    default_storyforge_models_dir, discover_tools, download_whisper_binary_to_dir,
+    download_whisper_model_to_dir, init_episode, parse_whisper_model_size, render_main_video,
+    render_shorts, resolve_whisper_model, validate_storyboard, RenderMainOptions,
+    RenderShortsOptions, SetupReport, StoryforgeError,
 };
 
 #[derive(Debug, Parser)]
@@ -115,6 +117,21 @@ enum Commands {
         /// Optional custom output directory for rendered Shorts.
         #[arg(long)]
         out_dir: Option<PathBuf>,
+    },
+
+    /// Check FFmpeg/Whisper availability and optionally install whisper-cli or a GGML model.
+    Setup {
+        /// Download a Whisper GGML model (tiny | base | small) into StoryForge's models directory.
+        #[arg(long)]
+        model: Option<String>,
+
+        /// Download the prebuilt whisper-cli binary into StoryForge's bin directory.
+        #[arg(long)]
+        install_whisper: bool,
+
+        /// Re-download requested assets even if they already exist on disk.
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -309,6 +326,65 @@ fn run_cli(cli: Cli) -> ExitCode {
                 Err(err) => handle_error(err, json_mode),
             }
         }
+
+        Commands::Setup {
+            model,
+            install_whisper,
+            force,
+        } => {
+            let mut downloaded_model = None;
+            let mut installed_whisper_cli = None;
+
+            if let Some(raw_model) = model {
+                let Some(size) = parse_whisper_model_size(&raw_model) else {
+                    return handle_error(
+                        StoryforgeError::InvalidInput(format!(
+                            "Unrecognized Whisper model '{raw_model}'. Expected one of: tiny, base, small."
+                        )),
+                        json_mode,
+                    );
+                };
+                let models_dir = default_storyforge_models_dir();
+                if !json_mode {
+                    eprintln!(
+                        "Ensuring Whisper model '{}' ({}) in {}...",
+                        raw_model,
+                        size.file_name(),
+                        models_dir.display()
+                    );
+                }
+                match download_whisper_model_to_dir(size, &models_dir, force, &cancel) {
+                    Ok(path) => downloaded_model = Some(path),
+                    Err(err) => return handle_error(err, json_mode),
+                }
+            }
+
+            if install_whisper {
+                let bin_dir = default_storyforge_bin_dir();
+                if !json_mode {
+                    eprintln!("Ensuring whisper-cli in {}...", bin_dir.display());
+                }
+                match download_whisper_binary_to_dir(&bin_dir, force, &cancel) {
+                    Ok(path) => installed_whisper_cli = Some(path),
+                    Err(err) => return handle_error(err, json_mode),
+                }
+            }
+
+            let refreshed_tools = discover_tools(&extra_bins);
+            let status = collect_setup_status(&refreshed_tools);
+            let report = SetupReport {
+                status,
+                downloaded_model,
+                installed_whisper_cli,
+            };
+
+            if json_mode {
+                print_json(&report)
+            } else {
+                print_setup_human(&report);
+                ExitCode::SUCCESS
+            }
+        }
     }
 }
 
@@ -354,6 +430,33 @@ fn print_json<T: Serialize>(value: &T) -> ExitCode {
             eprintln!("Failed to serialize JSON output: {err}");
             ExitCode::from(1)
         }
+    }
+}
+
+fn print_setup_human(report: &SetupReport) {
+    let status = &report.status;
+    let fmt_opt = |opt: &Option<PathBuf>| -> String {
+        opt.as_ref()
+            .map_or_else(|| "MISSING".to_string(), |p| p.display().to_string())
+    };
+    let models_summary = if status.installed_models.is_empty() {
+        "none".to_string()
+    } else {
+        status.installed_models.join(", ")
+    };
+
+    println!("StoryForge Setup Status:");
+    println!("  ffmpeg:           {}", fmt_opt(&status.ffmpeg));
+    println!("  ffprobe:          {}", fmt_opt(&status.ffprobe));
+    println!("  whisper-cli:      {}", fmt_opt(&status.whisper_cli));
+    println!("  models_dir:       {}", status.models_dir.display());
+    println!("  bin_dir:          {}", status.bin_dir.display());
+    println!("  installed_models: {models_summary}");
+    if let Some(model_path) = &report.downloaded_model {
+        println!("  downloaded_model: {}", model_path.display());
+    }
+    if let Some(whisper_path) = &report.installed_whisper_cli {
+        println!("  installed_whisper: {}", whisper_path.display());
     }
 }
 
@@ -513,6 +616,38 @@ mod tests {
         assert!(matches!(
             shorts_cli.command,
             Commands::Shorts { nvenc: true, .. }
+        ));
+
+        let setup_cli = Cli::try_parse_from([
+            "storyforge",
+            "setup",
+            "--model",
+            "base",
+            "--install-whisper",
+            "--force",
+            "--json",
+        ])
+        .expect("parse setup");
+        assert!(setup_cli.json);
+        assert!(matches!(
+            setup_cli.command,
+            Commands::Setup {
+                model: Some(ref m),
+                install_whisper: true,
+                force: true,
+            } if m == "base"
+        ));
+
+        let setup_status_cli =
+            Cli::try_parse_from(["storyforge", "setup"]).expect("parse bare setup");
+        assert!(!setup_status_cli.json);
+        assert!(matches!(
+            setup_status_cli.command,
+            Commands::Setup {
+                model: None,
+                install_whisper: false,
+                force: false,
+            }
         ));
     }
 

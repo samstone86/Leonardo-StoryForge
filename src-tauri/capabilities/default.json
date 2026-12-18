@@ -19,6 +19,11 @@
           "name": "binaries/ffprobe",
           "sidecar": true,
           "args": true
+        },
+        {
+          "name": "binaries/whisper-cli",
+          "sidecar": true,
+          "args": true
         }
       ]
     }
